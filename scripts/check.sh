@@ -13,10 +13,9 @@
 cd "$(dirname "$0")/.." || exit 1
 RAIZ="$(pwd)"
 
-# Pruebas puras que no corren acá, con el motivo (archivo|motivo).
-EXCLUIDAS="
-scripts/test-caja.ts|falla conocida T-00: busca demo_rec_7 y desde el 16/11 el recuperado anulado es demo_rec_9 (se arregla en T-00, no acá)
-"
+# Pruebas puras que no corren acá, con el motivo (archivo|motivo). Vacía desde el 03/12: test-caja.ts volvió
+# a correr cuando entró el arreglo de T-00 (PR #6).
+EXCLUIDAS=""
 
 BASE="origin/demo/integracion"
 SALIDA="$(mktemp -d "${TMPDIR:-/tmp}/armapartido-check.XXXXXX")"
