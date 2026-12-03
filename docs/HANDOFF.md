@@ -13,7 +13,7 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
-## 2026-12-03 06:20 (UY) · Codex · rama `codex/T-00-test-caja` · PR pendiente
+## 2026-12-03 06:20 (UY) · Codex · rama `codex/T-00-test-caja` · PR #6
 
 **Hecho:** T-00 corregida sin fijar otro id de la semilla: `scripts/test-caja.ts` ahora obtiene todos los recuperados
 con estado `voided`, comprueba que la demo incluya al menos uno y verifica que ninguno figure en el informe mensual.

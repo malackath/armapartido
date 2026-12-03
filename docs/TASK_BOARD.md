@@ -7,7 +7,7 @@ estado acá en su propio PR y anota en HANDOFF.md. Una tarea = una rama = un PR 
 
 | Id | Tarea | Dueño | Prio | Depende de | Estado |
 |---|---|---|---|---|---|
-| T-00 | Arreglar `scripts/test-caja.ts` (busca `demo_rec_7`, el anulado es `demo_rec_9`; mejor buscar por `status`) | CX | P1 | — | en curso (`codex/T-00-test-caja`); 8/8 pruebas OK |
+| T-00 | Arreglar `scripts/test-caja.ts` (busca `demo_rec_7`, el anulado es `demo_rec_9`; mejor buscar por `status`) | CX | P1 | — | en PR #6; 8/8 pruebas OK |
 | T-01 | Crear `demo/integracion` desde d9thop y unir `4a3ata` (mails, funciones ya publicadas) y `a0m9wx` (contraste); resolver conflictos | CC | P0 | — | **hecho 03/12** (lint, tsc, build OK; 118/118) |
 | T-02 | Funciones de demo y `huecoSimular` solo con `DEMO_ENV=1` + `club.isDemo`; actuar por ficticios solo staff/plataforma en clubes demo | CX | P0 | T-05 | **hecho 03/12** (Claude Code; `requireDemoClub` + `DEMO_ENV`, AG11) |
 | T-03 | **PRIMERO (Ber 03/12)** Candado `slotLocks` + `reservarConCandado()` con `busyUidsAt` (choques de disponibilidad) en todos los caminos del servidor + callables `reservaCrear`/`reservaCancelar` | CX | P0 | T-01 | **hecho 03/12** (Codex, PR #4 unido; RC1–RC6) |
