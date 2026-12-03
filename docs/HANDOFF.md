@@ -13,6 +13,32 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-03 17:05 (UY) · Claude Code · rama `claude/T-14-instalaciones` · PR #8 (preparado para integrar, sin unir)
+
+**Integración:** se unió (merge, sin rebase) `claude/project-thread-rnsn6s` (PR #9, que ya trae el PR #6). Conflicto
+resuelto: `docs/HANDOFF.md` (se quedan todas las entradas, por fecha). Necesita: #6 y #9 antes.
+
+**Revisión de la segunda pasada de borrado en `loadScenario` (`functions/src/demo.ts`, zona de Codex, pedido de Ber):**
+- Por qué existe: en el ensayo, un "Me sumo" virtual de la corrida anterior que estaba en vuelo dejó, mientras se
+  escribía el mundo nuevo, una reserva retenida huérfana con Martín (Cancha 2 21:30). La primera pasada no la ve
+  porque lista el club ANTES de escribir; después Martín figuraba ocupado y WhatsApp contestaba "Ya tenés un partido".
+- Problema encontrado al revisarla: tal como estaba, la segunda pasada borraba TODO lo que no fuera del mundo nuevo,
+  también lo que otro proceso (reloj, latido de virtuales) creara sobre la carga nueva entre la escritura y esa lista.
+  Comprobado: sin el tope, AG12 falla con "se borró un documento creado después de la carga nueva".
+- Arreglo: guarda la hora de Firestore en que terminó de escribirse el mundo nuevo (`writeTime` del último lote) y la
+  segunda pasada borra solo documentos que no son del mundo nuevo Y fueron creados antes de esa hora. Lo del mundo
+  nuevo nunca se borra (`keep`). `_pruebas` solo lo usa el arnés; la callable pasa campos fijos.
+- Prueba nueva AG12 en `functions/test/agente.emulator.mjs`: una reserva creada antes del último lote (huérfana) se
+  borra; una creada después de escribir se queda; canchas, membresías, reservas, clientes, turnos fijos y resultados
+  quedan iguales que con la misma carga en AG10. Resultado `node functions/test/agente.emulator.mjs` → **12 OK, 0
+  fallas**. Sin la segunda pasada AG12 falla ("quedó la reserva huérfana"); sin el tope de hora también ("se borró un
+  documento creado después").
+- Límite que queda: un proceso viejo que MODIFIQUE (no cree) un documento del mundo nuevo durante la carga no se
+  deshace; no se vio en los ensayos.
+
+**Pruebas:** `npm run check` (con test-caja incluida) en la entrada del conjunto.
+**Contratos que cambiaron:** ninguno (parámetro interno opcional de `loadScenario`).
+
 ## 2026-12-03 08:30 (UY) · Claude Code · rama `claude/T-14-instalaciones` · PR #8 a `demo/integracion` (sin unir)
 
 Ensayo local de la demo pedido por Ber (03/12 07:22 y 07:24): solo emuladores `demo-armapartido`, entre 8 y 20 h UY,
@@ -72,6 +98,42 @@ Capturas (las 10 de cada corrida, sin `falla-*.png`): Mac `~/Projects/armapartid
 (decisión de dependencias); publicar con orden escrita (T-25); `test-caja` (T-00).
 
 ---
+
+## 2026-12-03 07:30 (UY) · Claude Code · rama `claude/project-thread-rnsn6s` · PR hacia `demo/integracion`
+
+**Hecho:** T-04. `npm run check` (script nuevo en `package.json` que llama a `scripts/check.sh`, sin dependencias
+nuevas). Corre en orden, sigue aunque un paso falle y al final da un resumen; sale con 1 si algo falló:
+`git diff --check` (lo no confirmado y los commits desde `origin/demo/integracion`) · `npm run lint` ·
+`functions: npm run typecheck` · `functions: npm run build` · `npx vite build` · cada `scripts/test-*.ts` con
+`npx tsx` (`test-clientes.ts` escribe su planilla en una carpeta temporal que se borra). Una prueba pura nueva
+`scripts/test-*.ts` entra sola. Plantilla de PR en `.github/pull_request_template.md` con la checklist de AGENTS.md §5.
+Funciona con el bash 3.2 de la Mac.
+
+**Excluido, con motivo:** `scripts/test-caja.ts` (falla conocida T-00: busca `demo_rec_7`, el anulado es
+`demo_rec_9`). Está en la lista `EXCLUIDAS` de `scripts/check.sh` y el resumen lo muestra como `EXCL.`; al cerrar
+T-00 hay que sacarlo de esa lista. No están (a propósito): `cd functions && npm test` (emuladores, Java 21, puertos)
+y `scripts/verify-*.cjs` (navegador + demo o emuladores).
+
+**Pruebas:** `npm run check` en la nube → salida 0, 18 s:
+```
+OK     git diff --check (0 s)
+OK     lint de la app (tsc) (2 s)
+OK     tipos de las funciones (tsc) (5 s)
+OK     build de las funciones (esbuild) (0 s)
+OK     build de la app (vite) (4 s)
+EXCL.  scripts/test-caja.ts: falla conocida T-00: ...
+OK     prueba pura scripts/test-clientes.ts … test-sumarse.ts (9 de 9)
+Resultado: todo OK.
+```
+Control de que detecta fallas: con un espacio sobrante en un archivo → `FALLA git diff --check` y salida 1.
+`cd functions && npm test` no se corrió (no se tocó nada de funciones ni de la app).
+
+**Contratos que cambiaron:** ninguno. `package.json`: solo el script `check` (archivo compartido, AGENTS.md §4).
+
+**Quedó a medias / riesgos:** nada. Sin CI (R-08): GitHub Actions solo si Ber lo aprueba.
+
+**Siguiente para el otro agente:** Codex: al hacer T-00, sacar `test-caja.ts` de `EXCLUIDAS`. Ambos: pegar el
+resumen de `npm run check` en cada PR.
 
 ## 2026-12-03 07:15 (UY) · Claude Code · rama `claude/T-14-instalaciones` · PR #8 a `demo/integracion` (sin unir)
 
@@ -159,6 +221,23 @@ dejar las funciones así. La carpeta de publicar en la Mac es `~/Projects/armapa
 
 **Siguiente:** Ber aprueba los íconos (vista previa en project files) y publica con orden escrita (T-25); probar
 instalar en el iPhone y la Mac reales.
+
+## 2026-12-03 06:20 (UY) · Codex · rama `codex/T-00-test-caja` · PR #6
+
+**Hecho:** T-00 corregida sin fijar otro id de la semilla: `scripts/test-caja.ts` ahora obtiene todos los recuperados
+con estado `voided`, comprueba que la demo incluya al menos uno y verifica que ninguno figure en el informe mensual.
+La prueba deja de depender de que el anulado sea `demo_rec_7` o `demo_rec_9`.
+
+**Pruebas:** `node_modules/.bin/tsx scripts/test-caja.ts` → 8/8 OK · `npm run lint` → OK ·
+`npm run typecheck --prefix functions` → OK · `npm run build --prefix functions` → OK ·
+`node_modules/.bin/vite build` → OK (aviso conocido de bundle grande) · `git diff --check` → OK.
+
+**Contratos que cambiaron:** ninguno.
+
+**Quedó a medias / riesgos:** nada de T-00. No se publicaron cambios ni se modificaron servicios externos.
+
+**Siguiente para el otro agente:** T-14/T-33 sigue pendiente: en la integración no existe
+`public/clubes/rambla/manifest.webmanifest` ni la instalación separada “Armá Partido Club”.
 
 ---
 
@@ -271,23 +350,6 @@ anotado. `club` no está reservado todavía como nombre de club (T-33).
 
 ---
 
-## 2026-12-03 01:40 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR #3 (borrador)
-
-**Hecho:** D-06 y D-07 confirmadas por Ber. D-07 publicada con su orden escrita: el menú de WhatsApp del 094 ya no
-ofrece la demo simulada "canchas" (Worker `correo-malackath`, versiones cd5dc70c y 48ddadcd con el mismo archivo;
-Ber lo probó desde su celular). Copia anterior en `CorreoMalackath/app/_a_borrar/antes-sin-canchas-20261203/`.
-Ber aprobó la vista previa del centro de control (T-17).
-
-**Pruebas:** sin cambios de código en Armá Partido. Worker: `/` → 200, `/api/resumen` → 401.
-
-**Contratos que cambiaron:** ninguno.
-
-**Quedó a medias / riesgos:** el perfil real de Armá Partido en WhatsApp vuelve al menú con T-29/T-30.
-
-**Siguiente para Codex:** sin cambios (T-03 primero). **Siguiente para Claude Code:** T-01, T-04, T-11/T-27; T-17 cuando esté T-13.
-
----
-
 ## 2026-12-03 01:45 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR #3 (borrador)
 
 **Hecho:** Ber confirmó D-01 (motor propio) y D-02 (Club Rambla Pádel) y sumó requisitos. Auditoría de solo lectura
@@ -305,6 +367,23 @@ hoy contesta en el 094 es simulada (IA con clubes inventados). El cupo gratis de
 
 **Siguiente para Codex:** T-03 primero (candado + choques), después T-05 → T-06/T-31 → T-07 → T-08/T-09 → T-28.
 **Siguiente para Claude Code:** boceto del centro de control para Ber (hecho en esta sesión), T-01, T-11/T-27.
+
+---
+
+## 2026-12-03 01:40 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR #3 (borrador)
+
+**Hecho:** D-06 y D-07 confirmadas por Ber. D-07 publicada con su orden escrita: el menú de WhatsApp del 094 ya no
+ofrece la demo simulada "canchas" (Worker `correo-malackath`, versiones cd5dc70c y 48ddadcd con el mismo archivo;
+Ber lo probó desde su celular). Copia anterior en `CorreoMalackath/app/_a_borrar/antes-sin-canchas-20261203/`.
+Ber aprobó la vista previa del centro de control (T-17).
+
+**Pruebas:** sin cambios de código en Armá Partido. Worker: `/` → 200, `/api/resumen` → 401.
+
+**Contratos que cambiaron:** ninguno.
+
+**Quedó a medias / riesgos:** el perfil real de Armá Partido en WhatsApp vuelve al menú con T-29/T-30.
+
+**Siguiente para Codex:** sin cambios (T-03 primero). **Siguiente para Claude Code:** T-01, T-04, T-11/T-27; T-17 cuando esté T-13.
 
 ---
 

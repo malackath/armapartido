@@ -31,10 +31,15 @@ async function readConfig(clubId: string): Promise<DemoConfig | null> {
 }
 
 async function listDocPaths(clubId: string): Promise<string[]> {
-  const out: string[] = [];
+  return (await listDocs(clubId)).map((d) => d.path);
+}
+
+/** Documentos del club con su hora de creación (la pone Firestore; sirve para no borrar lo que llegó después). */
+async function listDocs(clubId: string): Promise<{ path: string; createdMs: number }[]> {
+  const out: { path: string; createdMs: number }[] = [];
   for (const sub of RAMBLA_SUBCOLLECTIONS) {
     const snap = await db.collection(`clubs/${clubId}/${sub}`).select().get();
-    out.push(...snap.docs.map((d) => d.ref.path));
+    out.push(...snap.docs.map((d) => ({ path: d.ref.path, createdMs: d.createTime?.toMillis() ?? 0 })));
   }
   return out;
 }
@@ -50,18 +55,30 @@ export async function demoHumans(): Promise<RamblaHumans> {
  * Borra y vuelve a cargar el Club Rambla Pádel. Escribe primero y borra después (quien mira no ve el club vacío).
  * No toca ningún otro club ni los perfiles de las cuentas de entrada (solo les reinicia el tope de avisos).
  */
-export async function loadScenario(p: { clubId: string; scenario: DemoScenario; seed: number; nowDate?: Date }) {
+export async function loadScenario(p: {
+  clubId: string;
+  scenario: DemoScenario;
+  seed: number;
+  nowDate?: Date;
+  /** Solo pruebas (functions/test/agente.emulator.mjs AG12): simula escrituras de otros procesos durante y después de la carga. */
+  _pruebas?: { antesDelUltimoLote?: () => Promise<void>; despuesDeEscribir?: () => Promise<void> };
+}) {
   if (p.clubId !== RAMBLA_CLUB_ID) throw new HttpsError('invalid-argument', 'Solo el Club Rambla Pádel tiene escenarios.');
   if (!DEMO_SCENARIOS.includes(p.scenario)) throw new HttpsError('invalid-argument', 'Escenario inválido.');
   const nowDate = p.nowDate ?? new Date();
   const humans = await demoHumans();
   const existing = await listDocPaths(p.clubId);
   const world = buildRamblaWorld({ humans, scenario: p.scenario, seed: p.seed, now: nowDate });
+  // Hora (de Firestore) en que terminó de escribirse el mundo nuevo.
+  let mundoEscritoMs = 0;
   for (let i = 0; i < world.docs.length; i += 400) {
     const batch = db.batch();
     for (const d of world.docs.slice(i, i + 400)) batch.set(db.doc(d.path), { createdAt: now(), ...d.data, updatedAt: now() });
-    await batch.commit();
+    if (i + 400 >= world.docs.length) await p._pruebas?.antesDelUltimoLote?.();
+    const res = await batch.commit();
+    for (const r of res) mundoEscritoMs = Math.max(mundoEscritoMs, r.writeTime.toMillis());
   }
+  await p._pruebas?.despuesDeEscribir?.();
   const keep = new Set(world.docs.map((d) => d.path));
   const removeStale = async (paths: string[]) => {
     const stale = paths.filter((x) => !keep.has(x));
@@ -72,10 +89,15 @@ export async function loadScenario(p: { clubId: string; scenario: DemoScenario; 
     }
     return stale.length;
   };
+  // Primera pasada: lo que había antes de empezar la carga y no está en el mundo nuevo.
   let deleted = await removeStale(existing);
-  // Segunda pasada (ensayo del 03/12): un "Me sumo" virtual de la corrida anterior que estaba en vuelo cuando se
-  // listó el club puede dejar una reserva retenida huérfana (con Martín adentro) que después lo marca "ocupado".
-  deleted += await removeStale(await listDocPaths(p.clubId));
+  // Segunda pasada (ensayo del 03/12, revisada por pedido de Ber): un "Me sumo" virtual de la corrida anterior que
+  // estaba en vuelo cuando se listó el club puede crear, MIENTRAS se escribe el mundo nuevo, una reserva retenida
+  // huérfana (con Martín adentro) que después lo marca "ocupado" ("Ya tenés un partido a esa hora"). La primera lista
+  // no la ve porque todavía no existía. Esta pasada borra solo documentos que (1) no son del mundo nuevo y (2) fueron
+  // creados ANTES de que terminara de escribirse: lo que otro proceso (reloj, latido de virtuales, agente) cree
+  // después, ya sobre la carga nueva, no se toca. Los documentos del mundo nuevo nunca se borran (están en `keep`).
+  deleted += await removeStale((await listDocs(p.clubId)).filter((d) => d.createdMs > 0 && d.createdMs <= mundoEscritoMs).map((d) => d.path));
   // El jugador de Ber vuelve a tener todos sus avisos de la semana (si no, el tope lo deja afuera en los ensayos).
   await db.doc(`users/${humans.jugador}`).set({ fillCounter: { week: '', weekCount: 0, day: '', dayCount: 0 } }, { merge: true });
   await db.doc(`clubs/${p.clubId}/demoFeed/${nowDate.toISOString()}_carga`).set({
