@@ -63,14 +63,14 @@ clubs/{clubId}                      Club (precios, horario, reglas, fillEnabled,
 | FillInvite.status | `sent` → `won` \| `late` \| `declined` \| `expired` |
 | Recovery.status | `pending` → `counted` \| `voided` |
 
-## 4. Agregados propuestos para la demo (no existen todavía; contrato en API_CONTRACTS §2)
+## 4. Agregados para la demo (contrato en API_CONTRACTS §2)
 
 | Ruta | Tipo nuevo | Quién escribe | Para qué |
 |---|---|---|---|
 | `clubs/{club}.isDemo` | `boolean` en `Club` | servidor (semilla) | habilita todo lo de demo en ese club y nada más |
 | `clubs/{club}.agent` | `AgentConfig` | admin por callable | encender el agente continuo, franjas, tope por revisión |
 | `clubs/{club}/agentDecisions/{id}` | `AgentDecision` | solo servidor | registro y explicación de cada decisión (criterio 10) |
-| `clubs/{club}/slotLocks/{courtId}_{date}_{startMinute}` | `SlotLock` | solo servidor, en transacción | una cancha-hora = un documento: imposible duplicar (criterio 8) |
+| `clubs/{club}/slotLocks/{courtId}_{date}_{startMinute}` | `SlotLock` (**implementado T-03**) | solo servidor, en transacción | una cancha-hora = un documento: imposible duplicar (criterio 8) |
 | `clubs/{club}/demo/config` | `DemoConfig` | plataforma/dueño por callable | escenario, `timeScale`, reglas de virtuales, semilla |
 | `clubs/{club}/demo/virtual_{uid}` o campo `virtual` en la membresía | `VirtualProfile` | servidor (semilla) | probabilidad de aceptar, horas que evita, demora |
 | `clubs/{club}/demo/pending_{inviteId}` | `VirtualPendingAnswer` | servidor | respuesta programada de un virtual (cuándo y qué) |
@@ -78,6 +78,10 @@ clubs/{clubId}                      Club (precios, horario, reglas, fillEnabled,
 
 Uids de virtuales: `demo-v001` … `demo-v150` (`isFakePlayer` ya los reconoce: no reciben push ni crean fichas).
 El jugador de Ber es una **cuenta real** de Auth (no empieza con `demo-`), así recibe push de verdad.
+
+`slotLocks` cubre todos los inicios de la grilla que se pisan con la reserva. Al confirmar cambia de `held` a
+`confirmed`; al cancelar se borra dentro de la misma transacción. Una reserva histórica sin candado sigue bloqueando
+por la consulta transaccional de `bookings`, para que la migración sea compatible.
 
 ## 5. Índices
 `firestore.indexes.json` tiene el índice de grupo de colecciones `fillInvites.uid`. Los nuevos que harán falta:

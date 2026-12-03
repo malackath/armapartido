@@ -5,10 +5,10 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { onRequest } from 'firebase-functions/v2/https';
 import { linkOrCreateClient } from './clientes';
-import type { MatchRequest, Modality } from '../../src/types/padel';
-import { formatCategory, formatDateFriendly, formatMinutes, getDayName, getDayOfWeekFromISO, getTodayISO, requestsOverlap } from '../../src/lib/padelUtils';
+import type { Booking, Club, Court, MatchRequest, Modality } from '../../src/types/padel';
+import { calculateSlotPrice, canCancelFree, formatCategory, formatDateFriendly, formatMinutes, getDayName, getDayOfWeekFromISO, getTodayISO, requestsOverlap } from '../../src/lib/padelUtils';
 import { db, isFakePlayer, makeId, now } from './admin';
-import { respondToMatch, sweepClub } from './engine';
+import { notifyWaitlist, respondToMatch, sweepClub } from './engine';
 import { runClock } from './clock';
 import { cancelStandby, offerStandby } from './guardia';
 import { confirmResult, decideSuggestion, reportResult } from './resultados';
@@ -25,6 +25,7 @@ import { alCambiarCuponera, GOOGLE_ON, APPLE_ON, appUrl, asegurarApple, cuponera
 import { servicioApple } from './wallet/appleServicio';
 import { leerNombreTira, tiraPng } from './wallet/tira';
 import { answerPair, endPair, invitePair, savePair } from './parejaFija';
+import { cancelarReservaConCandadoEnTx, reservarConCandadoEnTx } from './reservas';
 
 import { getAuth } from 'firebase-admin/auth';
 import { MAIL_SOLO_A, RESEND_API_KEY, sendMail } from './mail';
@@ -58,6 +59,164 @@ async function requireMember(clubId: string, uid: string) {
   if (!snap.exists) throw new HttpsError('permission-denied', 'No sos jugador de este club.');
   return snap;
 }
+
+/** Reserva directa o de mostrador; toda cancha viva nace con sus slotLocks. */
+export const reservaCrear = onCall(async (req) => {
+  const uid = requireUid(req);
+  const d = (req.data ?? {}) as Record<string, unknown>;
+  const clubId = str(d.clubId);
+  const courtId = str(d.courtId);
+  const date = str(d.date, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpsError('invalid-argument', 'Fecha inválida.');
+  const startMinute = int(d.startMinute, 0, 1439, 'hora de inicio');
+  const endMinute = int(d.endMinute, 1, 1440, 'hora de fin');
+  if (endMinute <= startMinute) throw new HttpsError('invalid-argument', 'La franja está al revés.');
+  const kind = d.kind === 'counter' ? 'counter' : d.kind === 'direct' ? 'direct' : null;
+  if (!kind) throw new HttpsError('invalid-argument', 'Tipo de reserva inválido.');
+
+  const [member, clubSnap, courtSnap, profile] = await Promise.all([
+    requireMember(clubId, uid),
+    db.doc(`clubs/${clubId}`).get(),
+    db.doc(`clubs/${clubId}/courts/${courtId}`).get(),
+    db.doc(`users/${uid}`).get(),
+  ]);
+  if (!clubSnap.exists) throw new HttpsError('not-found', 'Club inexistente.');
+  if (!courtSnap.exists || courtSnap.get('active') === false) throw new HttpsError('not-found', 'Cancha inexistente.');
+  const club = { ...(clubSnap.data() as Club), id: clubId };
+  const court = { ...(courtSnap.data() as Court), id: courtId };
+  const role = member.get('role');
+  if (kind === 'counter' && role !== 'staff' && role !== 'admin' && club.ownerUid !== uid) {
+    throw new HttpsError('permission-denied', 'Solo el club puede cargar reservas de mostrador.');
+  }
+
+  const paymentChoice = d.paymentChoice === 'mercadopago' ? 'mercadopago' : 'club';
+  const totalPrice = calculateSlotPrice(club, date, startMinute);
+  const peakDeposit = typeof d.peakDeposit === 'number' && d.peakDeposit > 0 ? Math.min(d.peakDeposit, totalPrice) : 0;
+  const directDeposit = kind === 'direct' && paymentChoice === 'mercadopago' && (peakDeposit > 0 || club.mpMode === 'deposit');
+  const directPaid = kind === 'direct' && paymentChoice === 'mercadopago'
+    ? peakDeposit || (directDeposit ? Math.round((totalPrice * club.mpDepositPercent) / 100) : totalPrice)
+    : 0;
+  const paidNow = kind === 'counter' && d.paidNow === true;
+  const paidAmount = kind === 'counter' ? (paidNow ? totalPrice : 0) : directPaid;
+  const guestName = kind === 'direct'
+    ? (str(profile.get('displayName'), 80) || str(member.get('displayName'), 80) || 'Jugador')
+    : str(d.guestName, 80).trim();
+  if (kind === 'counter' && !guestName) throw new HttpsError('invalid-argument', 'Falta el nombre de la reserva.');
+  const phone = str(d.phone, 20).trim();
+  const storedName = kind === 'counter' && phone ? `${guestName.slice(0, 55)} · ${phone}` : guestName;
+  const bookingId = makeId('bk');
+  const booking: Booking & Record<string, unknown> = {
+    id: bookingId,
+    clubId,
+    courtId,
+    courtName: court.name,
+    date,
+    startMinute,
+    endMinute,
+    type: kind,
+    status: 'confirmed',
+    createdByUid: uid,
+    playerUids: kind === 'direct' ? [uid] : [],
+    guestName: storedName,
+    totalPrice,
+    paidAmount,
+    paymentMethod: paymentChoice,
+    paymentStatus: paidAmount > 0 ? (directDeposit ? 'deposit_paid' : 'paid') : 'pending',
+    holdExpiresAt: '',
+    ...(str(d.clientId) ? { clientId: str(d.clientId) } : {}),
+  };
+  const paymentMethod = str(d.method, 30) || paymentChoice;
+  await db.runTransaction(async (tx) => {
+    await reservarConCandadoEnTx(tx, { club, booking, by: kind === 'direct' ? 'player' : 'counter' });
+    if (paidAmount > 0) {
+      const payId = makeId('pay');
+      tx.set(db.doc(`clubs/${clubId}/payments/${payId}`), {
+        id: payId,
+        clubId,
+        uid,
+        clubOwnerUid: club.ownerUid,
+        payerName: guestName,
+        referenceId: bookingId,
+        amount: paidAmount,
+        method: paymentMethod,
+        kind: directDeposit ? 'booking_deposit' : 'booking_full',
+        ...(kind === 'counter' ? { rubro: 'cancha' } : {}),
+        ...(booking.clientId ? { clientId: booking.clientId } : {}),
+        status: 'completed',
+        createdAt: now(),
+      });
+    }
+  });
+  await notify({
+    clubId,
+    recipientUid: kind === 'direct' ? uid : booking.createdByUid,
+    eventType: 'booking_confirmed',
+    title: `Reserva confirmada · ${club.name}`,
+    body: `${court.name} el ${formatDateFriendly(date, false)} a las ${formatMinutes(startMinute)} hs.`,
+  });
+  return { booking };
+});
+
+/** Cancela la reserva y libera sus slotLocks en la misma transacción. */
+export const reservaCancelar = onCall(async (req) => {
+  const uid = requireUid(req);
+  const d = (req.data ?? {}) as Record<string, unknown>;
+  const clubId = str(d.clubId);
+  const bookingId = str(d.bookingId);
+  if (!bookingId) throw new HttpsError('invalid-argument', 'Reserva inválida.');
+  const [member, clubSnap, bookingSnap] = await Promise.all([
+    requireMember(clubId, uid),
+    db.doc(`clubs/${clubId}`).get(),
+    db.doc(`clubs/${clubId}/bookings/${bookingId}`).get(),
+  ]);
+  if (!clubSnap.exists) throw new HttpsError('not-found', 'Club inexistente.');
+  if (!bookingSnap.exists) throw new HttpsError('not-found', 'La reserva ya no existe.');
+  const club = { ...(clubSnap.data() as Club), id: clubId };
+  const booking = { ...(bookingSnap.data() as Booking), id: bookingId };
+  const role = member.get('role');
+  if (booking.createdByUid !== uid && role !== 'staff' && role !== 'admin' && club.ownerUid !== uid) {
+    throw new HttpsError('permission-denied', 'No podés cancelar esa reserva.');
+  }
+  if (booking.status === 'cancelled') return { refunded: 0, notifiedWaitlistCount: 0 };
+  const refundAmount = canCancelFree(club, booking.date, booking.startMinute) ? booking.paidAmount : 0;
+  const cancelled = await db.runTransaction(async (tx) => {
+    const didCancel = await cancelarReservaConCandadoEnTx(tx, {
+      club,
+      booking,
+      patch: { paymentStatus: refundAmount > 0 ? 'refunded' : booking.paymentStatus },
+    });
+    if (!didCancel) return false;
+    if (refundAmount > 0) {
+      const payId = makeId('pay');
+      tx.set(db.doc(`clubs/${clubId}/payments/${payId}`), {
+        id: payId,
+        clubId,
+        uid: booking.createdByUid,
+        clubOwnerUid: club.ownerUid,
+        payerName: booking.guestName || 'Jugador',
+        referenceId: booking.id,
+        amount: -refundAmount,
+        method: 'mercadopago',
+        kind: 'refund',
+        status: 'completed',
+        createdAt: now(),
+      });
+    }
+    return true;
+  });
+  if (!cancelled) return { refunded: 0, notifiedWaitlistCount: 0 };
+  await notify({
+    clubId,
+    recipientUid: booking.createdByUid,
+    eventType: 'booking_cancelled',
+    title: `Reserva cancelada · ${club.name}`,
+    body: refundAmount > 0
+      ? `Se canceló ${booking.courtName} (${booking.date} ${formatMinutes(booking.startMinute)}) con devolución automática.`
+      : `Se canceló ${booking.courtName} (${booking.date} ${formatMinutes(booking.startMinute)}).`,
+  });
+  const notifiedWaitlistCount = await notifyWaitlist(clubId, booking);
+  return { refunded: refundAmount, notifiedWaitlistCount };
+});
 
 /** Carga un pedido para jugar y prueba armar el partido en el momento. */
 export const armadoCrearPedido = onCall(async (req) => {

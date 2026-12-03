@@ -16,3 +16,4 @@ export { GoogleWallet, linkGuardar, objetoGoogle, idObjeto } from '../src/wallet
 export { armarPkpass, passJson, zip, tokenPase, tokenValido } from '../src/wallet/apple';
 export { tiraPng, leerNombreTira, estadosCupones } from '../src/wallet/tira';
 export { syncClubPairs, syncPair } from '../src/parejaFija';
+export { reservarConCandado, cancelarReservaConCandado, slotLockId, slotLockStarts } from '../src/reservas';

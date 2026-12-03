@@ -9,4 +9,5 @@ node functions/test/resultados.emulator.mjs; D=$?
 node functions/test/invitados.emulator.mjs; E=$?
 node functions/test/billetera.emulator.mjs; F=$?
 node functions/test/pareja.emulator.mjs; G=$?
-exit $((A || B || C || D || E || F || G))
+node functions/test/reservas.emulator.mjs; H=$?
+exit $((A || B || C || D || E || F || G || H))

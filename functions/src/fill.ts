@@ -22,6 +22,7 @@ import { tryStandbys } from './guardia';
 import { guestCandidates, guestClientRecord, guestsDue, type GuestCandidate } from './invitados';
 import { db, isFakePlayer, makeId, now } from './admin';
 import { notify } from './notify';
+import { cancelarReservaConCandadoEnTx, reservarConCandadoEnTx } from './reservas';
 import {
   CHOICE_DEADLINE_MINUTES,
   MIN_LEAD_MINUTES,
@@ -88,17 +89,22 @@ export async function endAutoSearch(clubId: string, searchId: string, why: AutoE
   const cRef = clubRef(clubId);
   const sRef = searchRef(clubId, searchId);
   const res = await db.runTransaction(async (tx) => {
-    const ss = await tx.get(sRef);
+    const [ss, clubSnap] = await tx.getAll(sRef, cRef);
     const s = ss.data() as FillSearch | undefined;
     if (!s || !s.auto || s.status !== 'searching') return null;
     const mRef = cRef.collection('proposedMatches').doc(s.matchId);
     const bRef = cRef.collection('bookings').doc(s.bookingId);
     const [mSnap, bSnap] = await tx.getAll(mRef, bRef);
     const m = mSnap.data() as ProposedMatch | undefined;
+    if (bSnap.exists && bSnap.get('status') === 'held') {
+      await cancelarReservaConCandadoEnTx(tx, {
+        club: { ...(clubSnap.data() as Club), id: clubId },
+        booking: { ...(bSnap.data() as Booking), id: s.bookingId },
+      });
+    }
     tx.update(sRef, { status: why === 'unfilled' ? 'unfilled' : 'cancelled', choice: 'cancel', endReason: why, updatedAt: now() });
     if (m && m.status === 'pending') tx.update(mRef, { status: 'cancelled', updatedAt: now() });
     // Si la cancha estaba retenida (2 o más confirmados), se libera.
-    if (bSnap.exists && bSnap.get('status') === 'held') tx.update(bRef, { status: 'cancelled', updatedAt: now() });
     return { s, uids: m?.playerUids ?? [] };
   });
   if (!res) return false;
@@ -240,12 +246,14 @@ export async function dropFromMatch(p: { clubId: string; matchId: string; uid: s
     if (!slot) throw new HttpsError('failed-precondition', 'No estás en ese partido.');
     const bs = await tx.get(cRef.collection('bookings').doc(m.bookingId));
     const booking = bs.exists ? (bs.data() as Booking) : null;
+    const remaining = m.slots.filter((s) => s.uid !== p.uid).length;
+    const releasesHeld = !!(freeSlot?.auto && booking?.status === 'held' && remaining < AUTO_HOLD_FROM_SEATS);
+    const releasesEmpty = !freeSlot && remaining === 0 && !!booking;
+    if (booking && (releasesHeld || releasesEmpty)) {
+      await cancelarReservaConCandadoEnTx(tx, { club, booking: { ...booking, id: m.bookingId } });
+    }
     const next = removeFromMatch(tx, p.clubId, m, [p.uid], booking);
     if (freeSlot) {
-      // Turno libre automático con la cancha retenida: si quedan menos de 2, se suelta.
-      if (freeSlot.auto && booking?.status === 'held' && next.slots.length < AUTO_HOLD_FROM_SEATS) {
-        tx.update(bs.ref, { status: 'cancelled', updatedAt: now() });
-      }
       const sRef = searchRef(p.clubId, freeSlot.id);
       tx.update(sRef, {
         seatsFilled: FieldValue.increment(-1),
@@ -256,7 +264,6 @@ export async function dropFromMatch(p: { clubId: string; matchId: string; uid: s
       });
     } else if (next.slots.length === 0) {
       tx.update(matchDoc, { status: 'cancelled', updatedAt: now() });
-      if (booking) tx.update(bs.ref, { status: 'cancelled', updatedAt: now() });
     }
     return { m, next, slot };
   });
@@ -535,7 +542,8 @@ export async function claimSeat(p: { clubId: string; searchId: string; uid: stri
   const cRef = clubRef(p.clubId);
   const sRef = searchRef(p.clubId, p.searchId);
   const iRef = inviteRef(p.clubId, p.searchId, p.uid);
-  const memberSnap = await cRef.collection('memberships').doc(p.uid).get();
+  const [memberSnap, clubSnap] = await Promise.all([cRef.collection('memberships').doc(p.uid).get(), cRef.get()]);
+  const club = { ...(clubSnap.data() as Club), id: p.clubId };
   let member = memberSnap.data() as ClubMembership | undefined;
   // Invitado (etapa 6b): no es socio, pero tiene una invitación de invitado para esta búsqueda.
   const guest = member ? undefined : ((await iRef.get()).get('guest') as GuestInfo | undefined);
@@ -557,7 +565,7 @@ export async function claimSeat(p: { clubId: string; searchId: string; uid: stri
     if (s.closesAt <= nowDate.toISOString()) return { r: 'closed' as const };
     const mRef = cRef.collection('proposedMatches').doc(s.matchId);
     const bRef = cRef.collection('bookings').doc(s.bookingId);
-    const [ms] = await tx.getAll(mRef);
+    const [ms, bs] = await tx.getAll(mRef, bRef);
     const m = ms.data() as ProposedMatch;
     if (!m || m.status === 'cancelled') return { r: 'closed' as const };
     if (m.playerUids.includes(p.uid)) return { r: 'won' as const };
@@ -606,6 +614,37 @@ export async function claimSeat(p: { clubId: string; searchId: string; uid: stri
     const full = s.seatsFilled + 1 >= s.seatsNeeded;
     const confirmNow = m.status === 'pending' && full && slots.length >= 4 && slots.every((x) => x.status === 'accepted');
     const teams = teamsForSlots(slots) ?? {};
+    let bookingToSave: (Booking & Record<string, unknown>) | null = null;
+    if (!s.auto || autoHeld) {
+      if (!bs.exists) throw new HttpsError('not-found', 'La reserva ya no existe.');
+      bookingToSave = {
+        ...(bs.data() as Booking),
+        id: s.bookingId,
+        playerUids,
+        ...teams,
+        ...(confirmNow ? { status: 'confirmed', holdExpiresAt: '' } : {}),
+      };
+    } else if (confirmNow) {
+      bookingToSave = {
+        id: s.bookingId, clubId: p.clubId, courtId: s.courtId, courtName: s.courtName, date: s.date,
+        startMinute: s.startMinute, endMinute: s.endMinute, type: 'matched', status: 'confirmed', createdByUid: AUTO_FILL_UID,
+        playerUids, ...teams, guestName: 'Armado por la app', totalPrice: s.pricePerPlayer * 4, paidAmount: 0,
+        paymentMethod: 'split', paymentStatus: 'pending', holdExpiresAt: '', discountPct: s.discountPct ?? 0,
+      } as Booking & Record<string, unknown>;
+    } else {
+      const holdUntil = new Date(slotStart(s.date, s.startMinute).getTime() - AUTO_HOLD_UNTIL_BEFORE_MIN * 60000);
+      if (s.seatsFilled + 1 >= AUTO_HOLD_FROM_SEATS && nowDate < holdUntil) {
+        bookingToSave = {
+          id: s.bookingId, clubId: p.clubId, courtId: s.courtId, courtName: s.courtName, date: s.date,
+          startMinute: s.startMinute, endMinute: s.endMinute, type: 'matched', status: 'held', createdByUid: AUTO_FILL_UID,
+          playerUids, ...teams, guestName: 'Armado por la app', totalPrice: s.pricePerPlayer * 4, paidAmount: 0,
+          paymentMethod: 'split', paymentStatus: 'pending', holdExpiresAt: holdUntil.toISOString(), discountPct: s.discountPct ?? 0,
+        } as Booking & Record<string, unknown>;
+      }
+    }
+    if (bookingToSave) {
+      await reservarConCandadoEnTx(tx, { club, booking: bookingToSave, by: 'agent', proposedMatchId: s.matchId });
+    }
     tx.update(mRef, {
       slots,
       playerUids,
@@ -615,46 +654,6 @@ export async function claimSeat(p: { clubId: string; searchId: string; uid: stri
       ...(confirmNow ? { status: 'confirmed' } : {}),
       updatedAt: now(),
     });
-    if (!s.auto) {
-      tx.update(bRef, { playerUids, ...teams, ...(confirmNow ? { status: 'confirmed', holdExpiresAt: '' } : {}), updatedAt: now() });
-    } else if (!confirmNow) {
-      // Turno libre automático (decisión 4.4): con 2 confirmados se retiene la cancha, como mucho hasta 3 h antes.
-      const holdUntil = new Date(slotStart(s.date, s.startMinute).getTime() - AUTO_HOLD_UNTIL_BEFORE_MIN * 60000);
-      if (autoHeld) {
-        tx.update(bRef, { playerUids, ...teams, updatedAt: now() });
-      } else if (s.seatsFilled + 1 >= AUTO_HOLD_FROM_SEATS && nowDate < holdUntil) {
-        tx.set(bRef, {
-          id: s.bookingId, clubId: p.clubId, courtId: s.courtId, courtName: s.courtName, date: s.date,
-          startMinute: s.startMinute, endMinute: s.endMinute, type: 'matched', status: 'held', createdByUid: AUTO_FILL_UID,
-          playerUids, guestName: 'Armado por la app', totalPrice: s.pricePerPlayer * 4, paidAmount: 0, paymentMethod: 'split',
-          paymentStatus: 'pending', holdExpiresAt: holdUntil.toISOString(), discountPct: s.discountPct ?? 0, createdAt: now(), updatedAt: now(),
-        });
-      }
-    } else {
-      // Recién ahora se confirma la cancha (la transacción ya comprobó que sigue libre).
-      const booking: Booking & Record<string, unknown> = {
-        id: s.bookingId,
-        clubId: p.clubId,
-        courtId: s.courtId,
-        courtName: s.courtName,
-        date: s.date,
-        startMinute: s.startMinute,
-        endMinute: s.endMinute,
-        type: 'matched',
-        status: 'confirmed',
-        createdByUid: AUTO_FILL_UID,
-        playerUids,
-        ...teams,
-        guestName: 'Armado por la app',
-        totalPrice: s.pricePerPlayer * 4,
-        paidAmount: 0,
-        paymentMethod: 'split',
-        paymentStatus: 'pending',
-        holdExpiresAt: '',
-        discountPct: s.discountPct ?? 0,
-      } as Booking & Record<string, unknown>;
-      tx.set(bRef, { ...booking, createdAt: now(), updatedAt: now() });
-    }
     if (confirmNow) {
       for (const reqId of new Set(slots.map((x) => x.requestId).filter(Boolean))) {
         tx.update(cRef.collection('matchRequests').doc(reqId), { status: 'confirmed', updatedAt: now() });
@@ -835,22 +834,38 @@ export async function chooseUnfilled(p: { clubId: string; searchId: string; uid:
 /** El partido sigue con los que hay: se confirma la reserva y se aplica la falta al que se bajó tarde. */
 async function finalizeKeep(clubId: string, s: FillSearch, m: ProposedMatch) {
   const cRef = clubRef(clubId);
-  const batch = db.batch();
-  if (m.status === 'pending') {
-    batch.update(cRef.collection('proposedMatches').doc(m.id), { status: 'confirmed', updatedAt: now() });
-    batch.update(cRef.collection('bookings').doc(m.bookingId), { status: 'confirmed', holdExpiresAt: '', updatedAt: now() });
-  }
-  await batch.commit();
+  await db.runTransaction(async (tx) => {
+    const [clubSnap, matchSnap, bookingSnap] = await tx.getAll(
+      cRef,
+      cRef.collection('proposedMatches').doc(m.id),
+      cRef.collection('bookings').doc(m.bookingId)
+    );
+    if (matchSnap.get('status') !== 'pending') return;
+    if (!bookingSnap.exists) throw new HttpsError('not-found', 'La reserva ya no existe.');
+    await reservarConCandadoEnTx(tx, {
+      club: { ...(clubSnap.data() as Club), id: clubId },
+      by: 'match',
+      proposedMatchId: m.id,
+      booking: { ...(bookingSnap.data() as Booking), id: m.bookingId, status: 'confirmed', holdExpiresAt: '' },
+    });
+    tx.update(matchSnap.ref, { status: 'confirmed', updatedAt: now() });
+  });
   if (s.lateDropUid) await addNoShow(clubId, s.lateDropUid);
 }
 
 async function cancelMatch(clubId: string, m: ProposedMatch, s: FillSearch, reason: string) {
   const cRef = clubRef(clubId);
-  const batch = db.batch();
-  batch.update(cRef.collection('proposedMatches').doc(m.id), { status: 'cancelled', updatedAt: now() });
-  batch.update(cRef.collection('bookings').doc(m.bookingId), { status: 'cancelled', updatedAt: now() });
-  batch.update(searchRef(clubId, s.id), { choice: 'cancel', updatedAt: now() });
-  await batch.commit();
+  await db.runTransaction(async (tx) => {
+    const [clubSnap, bookingSnap] = await tx.getAll(cRef, cRef.collection('bookings').doc(m.bookingId));
+    if (bookingSnap.exists) {
+      await cancelarReservaConCandadoEnTx(tx, {
+        club: { ...(clubSnap.data() as Club), id: clubId },
+        booking: { ...(bookingSnap.data() as Booking), id: m.bookingId },
+      });
+    }
+    tx.update(cRef.collection('proposedMatches').doc(m.id), { status: 'cancelled', updatedAt: now() });
+    tx.update(searchRef(clubId, s.id), { choice: 'cancel', updatedAt: now() });
+  });
   if (s.lateDropUid) await addNoShow(clubId, s.lateDropUid);
   await notifyPlayers(clubId, m.playerUids, { title: `Partido cancelado · ${when(s.date, s.startMinute)}`, body: `Se liberó la cancha. ${reason}`, eventType: 'booking_cancelled' });
 }

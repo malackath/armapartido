@@ -8,6 +8,7 @@ import { calculateSlotPrice } from '../../src/lib/padelUtils';
 import { db, isFakePlayer, makeId, now } from './admin';
 import { claimSeat, runWave } from './fill';
 import { AUTO_CLOSE_BEFORE_MIN, CHOICE_DEADLINE_MINUTES, MIN_LEAD_MINUTES, bestCategoryWindow, minutesUntil, prefsOf, rankCandidates, searchTiming, slotStart, type InviteCounter } from './fillRules';
+import { reservarConCandadoEnTx } from './reservas';
 
 const MODALITIES: Modality[] = ['masculino', 'femenino', 'mixto'];
 export const DISCOUNTS = [0, 10, 20, 30] as const;
@@ -229,7 +230,14 @@ export async function openFreeSlot(p: {
       ...(p.auto ? { auto: true } : {}),
     };
     // La automática no retiene la cancha: la reserva se crea cuando se juntan los 4 (claimSeat).
-    if (!p.auto) tx.set(cRef.collection('bookings').doc(bookingId), { ...booking, createdAt: now(), updatedAt: now() });
+    if (!p.auto) {
+      await reservarConCandadoEnTx(tx, {
+        club: ctx.club,
+        by: 'agent',
+        proposedMatchId: matchId,
+        booking: { ...(booking as Booking), createdAt: now(), updatedAt: now() },
+      });
+    }
     tx.set(cRef.collection('proposedMatches').doc(matchId), { ...match, createdAt: now(), updatedAt: now() });
     tx.set(cRef.collection('fillSearches').doc(searchId), { ...search, createdAt: now(), updatedAt: now() });
   });

@@ -106,6 +106,12 @@ cada entorno; la sesión no se comparte entre subdominios (sin inicio único pro
 `api` no hace falta para la app (las callables van por el SDK); se usa solo para puertas HTTP públicas. Detalle en
 DOMINIOS.md.
 
+### T-D13 · 03/12/2026 · Una sola primitiva transaccional para toda reserva del servidor
+T-03 implementa `reservarConCandado()`/`reservarConCandadoEnTx()` y la liberación equivalente en
+`functions/src/reservas.ts`. Armado, Falta uno, turnos libres, mostrador/app por callable y turnos fijos importados
+usan esa primitiva; no se acepta una escritura de reserva viva sin verificar `slotLocks`, reservas históricas y
+`busyUidsAt` dentro de la misma transacción. T-03b solo cambia el transporte del cliente y no duplica esta lógica.
+
 ## Decisiones anteriores que siguen vigentes (resumen; detalle en CLAUDE.md y project files)
 - Categoría 1ra a 7ma, sin decimales en la UI; "cancha", nunca "pista"; sin afiliaciones FIP/AAP.
 - Reserva gratis y se paga en el club; Mercado Pago opcional por club (hoy simulado).

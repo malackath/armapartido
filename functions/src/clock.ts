@@ -11,6 +11,7 @@ import { maybeRunAutoFill } from './autofill';
 import { syncClubPairs } from './parejaFija';
 import { CHOICE_DEADLINE_MINUTES, isoDate, slotStart } from './fillRules';
 import { notify } from './notify';
+import { cancelarReservaConCandado } from './reservas';
 
 export interface ClockReport {
   clubs: number;
@@ -101,7 +102,10 @@ export async function runClock(nowDate = new Date()): Promise<ClockReport> {
         // Turno libre automático (etapa 4): la cancha se retiene como mucho hasta 3 h antes aunque la búsqueda siga.
         if (liveBookingIds.has(d.id) && b.createdByUid !== AUTO_FILL_UID) continue;
         if (!b.holdExpiresAt || b.holdExpiresAt > nowISO) continue;
-        await d.ref.update({ status: 'cancelled', updatedAt: now() });
+        await cancelarReservaConCandado({
+          club: { ...(clubDoc.data() as Club), id: clubId },
+          booking: { ...b, id: d.id },
+        });
         report.releasedHolds++;
       }
 

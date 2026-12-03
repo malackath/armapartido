@@ -45,7 +45,7 @@ Leyenda: **Real** = funciona contra Firebase con lógica de verdad. **Parcial** 
 |---|---|---|
 | Registro y perfil (categoría 1ra–7ma, 5 preguntas "no sé mi categoría", lado, mano, disponibilidad) | Real | `RegistroFlow.tsx`, `registro.ts` |
 | Sumarse a un club (abierto / solo clientes del club) | Real | callable `clubSumarme` |
-| Reservar cancha | **Parcial** | Escribe desde el cliente sin control de choque (ARCHITECTURE §6) |
+| Reservar cancha | **Parcial** | T-03 agrega callables y candado transaccional en servidor; el cliente todavía escribe directo hasta T-03b |
 | Cancelar reserva / lista de espera | Parcial | Cliente; avisos de lista de espera escritos desde el cliente |
 | Armar partido (pedido semanal o del día, con pareja) | Real | servidor (`armado*`) |
 | Responder propuesta (aceptar/rechazar) | Real | `armadoResponder` |
@@ -109,7 +109,7 @@ Leyenda: **Real** = funciona contra Firebase con lógica de verdad. **Parcial** 
 | Id | Riesgo | Impacto | Propuesta |
 |---|---|---|---|
 | R-01 | Reglas de Firestore de la demo abiertas (`allow read, write: if request.auth != null`) y clave de las cuentas demo visible en el bundle | Cualquiera puede leer/borrar la demo; no prueba la seguridad real | Reglas del repo + excepciones de demo (T-15). Sin datos reales en la demo |
-| R-02 | Reservas del cliente sin control de choque | Duplicaciones (criterio 8) | Candado `slotLocks` + callable `reservaCrear` (T-03) |
+| R-02 | El cliente todavía no llama las nuevas callables de reserva | Hasta T-03b, app/mostrador conservan la escritura vieja | Servidor, candados y callables hechos en T-03; conectar servicios en T-03b |
 | R-03 | Sin push en la demo (falta VAPID) | Criterio 4 | Generar la clave pública Web Push en Firebase (gratis) y sumarla al build (T-11) |
 | R-04 | Código de mails publicado pero fuera de la rama completa | Un deploy puede borrar funciones vivas | Unir 4a3ata a la rama de integración (T-01) |
 | R-05 | `huecoSimular` no comprueba que sea la demo | En producción un encargado podría "simular" | Exigir modo demo en el servidor (T-02) |

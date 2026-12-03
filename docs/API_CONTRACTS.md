@@ -37,7 +37,7 @@ Todas las callables: Firebase `onCall` v2, región `southamerica-east1`, exigen 
 Disparadores: `clientesAlSumarse` (alta de membresía), `cuponeraBilleteraAlCambiar` (cuponera).
 HTTP: `walletCupones`, `walletApple` (solo con las variables encendidas).
 
-## 2. Contratos nuevos para la demo (propuestos; los implementa quien figura como dueño en TASK_BOARD)
+## 2. Contratos nuevos para la demo (los implementa quien figura como dueño en TASK_BOARD)
 
 Tipos en un archivo nuevo `src/types/demo.ts` (dueño: Codex) + campos opcionales en `Club`.
 
@@ -72,11 +72,19 @@ interface SlotLock { courtId: string; date: string; startMinute: number; endMinu
 - Al cancelar/liberar la reserva, la misma transacción borra el candado.
 - Todos los caminos que crean reservas pasan por la función de servidor `reservarConCandado()` (nueva, `functions/src/reservas.ts`).
 
+**Implementado en T-03:** reservas directas/de mostrador, armado, Falta uno, turnos libres e importación de turnos
+fijos pasan por la misma primitiva transaccional. Los caminos de cancelación del servidor liberan únicamente los
+candados cuyo `bookingId` coincide. Las reservas históricas sin candado también se contrastan por solapamiento dentro
+de la transacción para no permitir una duplicación durante la transición.
+
 ### 2.3 Callable `reservaCrear` (reemplaza en el servidor a `createDirectBooking`/`createCounterBooking` del cliente)
 Entrada: `{ clubId, courtId, date, startMinute, endMinute, kind: 'direct' | 'counter', guestName?, clientId?, paymentChoice }`
 Salida: `{ booking }` · Error `already-exists` = "Ese turno se acaba de ocupar". La app conserva la firma de
 `createDirectBooking`/`createCounterBooking` en `firestoreService.ts` y por dentro llama a la callable (cambio invisible
-para las pantallas). `reservaCancelar` igual para cancelar y liberar el candado.
+para las pantallas). Para conservar cobros existentes acepta además los campos opcionales `peakDeposit`, `phone`,
+`paidNow` y `method`. `reservaCancelar` recibe `{ clubId, bookingId }`, devuelve
+`{ refunded, notifiedWaitlistCount }` y cancela/libera el candado en la misma transacción. Ambas están implementadas
+en T-03; la conexión de los tres servicios del cliente queda en T-03b.
 
 ### 2.4 Configuración del agente — `Club.agent?: AgentConfig`
 ```ts
@@ -116,7 +124,8 @@ cada acción del agente/claimSeat/cancelación y en el reloj. La pantalla se sus
 ### 2.7 Choques de disponibilidad (además del candado)
 `reservarConCandado()` también corre `busyUidsAt` dentro de la transacción para los jugadores con cuenta de la
 reserva: error `failed-precondition` "Ya tenés un partido a esa hora". Vale para app, mostrador (si carga jugadores
-con cuenta), agente y WhatsApp. Pruebas RC5–RC6.
+con cuenta), agente y WhatsApp. Implementado en T-03 para reservas vivas y partidos propuestos pendientes; pruebas
+RC5–RC6 agregadas a `functions/test/reservas.emulator.mjs`.
 
 ### 2.8 Canal WhatsApp (propuesto, requiere OK de Ber): ver docs/WHATSAPP.md §3–§4
 `waEntrada` (onRequest, firmado HMAC), `/wa/enviar` en el Worker, colecciones `waLinks`, `waLinkCodes`,
