@@ -125,6 +125,13 @@ Si el puente con el Worker no está configurado, el aviso por WhatsApp no se man
 El agente de Rambla revisa de 8 a 21; el turno de las 21:30 queda para los pedidos de los jugadores. El escenario base
 deja la Cancha 2 a las 21:30 libre para que "quiero jugar hoy a la noche" abra un partido nuevo (escenario 1).
 
+### T-D17 · 03/12/2026 · "Plataforma" solo con mail confirmado o la cuenta sembrada de la demo
+`esPlataforma` (functions/src/marca.ts) es la única prueba de "dueño de la plataforma" en el servidor (también la usa
+`mailPrueba`). Vale `admins/{uid}`, `bernardo@awalabs.com` con el mail CONFIRMADO, o en la demo/emuladores
+`plataforma@demo.armapartido.com` solo si su uid es `demo/meta.uids.plataforma`. La app muestra Plataforma con la
+misma idea (mail confirmado, o cuenta `@demo.armapartido.com` en DEMO_MODE). Antes, en la demo cualquiera que creara
+una cuenta con el mail de la plataforma sin confirmarlo pasaba por plataforma (auditoría de accesos, HANDOFF 03/12).
+
 ## Decisiones anteriores que siguen vigentes (resumen; detalle en CLAUDE.md y project files)
 - Categoría 1ra a 7ma, sin decimales en la UI; "cancha", nunca "pista"; sin afiliaciones FIP/AAP.
 - Reserva gratis y se paga en el club; Mercado Pago opcional por club (hoy simulado).

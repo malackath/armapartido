@@ -731,8 +731,6 @@ export const walletCupones = GOOGLE_ON
 
 // ─── Mails (Resend) ───────────────────────────────────────────────────────────
 
-const PLATFORM_EMAILS = ['bernardo@awalabs.com', 'plataforma@demo.armapartido.com'];
-
 /** Manda el mail "Confirmá tu cuenta" al mail de quien lo pide (para el registro). Máximo uno cada 2 minutos. */
 export const mailConfirmarCuenta = onCall(async (req) => {
   const uid = requireUid(req);
@@ -760,9 +758,8 @@ export const mailConfirmarCuenta = onCall(async (req) => {
 /** Prueba de mails para la plataforma: manda las plantillas al mail indicado (igual pasa por MAIL_SOLO_A). */
 export const mailPrueba = onCall(async (req) => {
   requireUid(req);
-  const email = String(req.auth?.token.email || '').toLowerCase();
-  const isAdmin = PLATFORM_EMAILS.includes(email) || (await db.doc(`admins/${req.auth!.uid}`).get()).exists;
-  if (!isAdmin) throw new HttpsError('permission-denied', 'Solo la plataforma puede mandar mails de prueba.');
+  // Misma prueba que el resto de la plataforma (mail confirmado o cuenta sembrada de la demo), auditoría 03/12/2026.
+  if (!(await esPlataforma(req))) throw new HttpsError('permission-denied', 'Solo la plataforma puede mandar mails de prueba.');
   const to = str(req.data?.to, 254);
   const confirm = await sendMail(
     to,
@@ -779,7 +776,7 @@ export const mailPrueba = onCall(async (req) => {
     }),
     'prueba:aviso'
   );
-  logger.info('mailPrueba', { by: email, confirm, notice });
+  logger.info('mailPrueba', { by: req.auth?.uid, confirm, notice });
   return { confirm, notice };
 });
 

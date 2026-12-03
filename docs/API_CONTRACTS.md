@@ -98,6 +98,9 @@ Sin dato = apagado (producción no cambia). `agenteConfigurar` NO se construyó 
 escenario; la pantalla de configuración queda en TODO.
 
 ### 2.5 Callables de demo (todas exigen `DEMO_ENV=1` en las funciones **y** `club.isDemo === true` **y** rol plataforma o dueño)
+"Plataforma" = `esPlataforma` (marca.ts): `admins/{uid}`, `bernardo@awalabs.com` con mail confirmado, o en la demo la cuenta
+sembrada `demo/meta.uids.plataforma` (T-D17, 03/12). Un mail de plataforma sin confirmar ya no alcanza.
+
 | Callable | Entrada | Efecto |
 |---|---|---|
 | `demoEscenarioCargar` | clubId, escenario (`base`\|`hora_pico`\|`cancelacion`\|`lluvia`), seed? | borra y recarga el club de demo desde el servidor (Admin SDK) |

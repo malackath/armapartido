@@ -352,7 +352,11 @@ export default function App() {
     if (!authUser) return false;
     // Solo las cuentas listadas en VITE_PLATFORM_OWNER_EMAILS ven la gestión de la plataforma.
     // Ser dueño de un club da acceso a la administración de ese club, no a la plataforma.
-    return !!authUser.email && PLATFORM_OWNER_EMAILS.includes(authUser.email.toLowerCase());
+    // Con el mail confirmado: registrarse con el mail de la plataforma sin confirmarlo no muestra la pantalla
+    // (auditoría 03/12/2026). Las cuentas de la demo no tienen el mail confirmado y quedan como antes.
+    const email = (authUser.email || '').toLowerCase();
+    const cuentaDemo = DEMO_MODE && email.endsWith('@demo.armapartido.com');
+    return !!email && PLATFORM_OWNER_EMAILS.includes(email) && (authUser.emailVerified || cuentaDemo);
   }, [authUser]);
 
   // Subscribe to all operational collections of the active club

@@ -13,6 +13,64 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-03 08:40 (UY) · Claude Code · rama `claude/project-thread-sy55bm` · PR a `demo/integracion` (sin unir)
+
+Pedido de Ber del 03/12 07:31: auditar en emuladores los accesos de la app del jugador y "Armá Partido Club" para
+dueña, encargado y jugador. Sin publicar, sin tocar reglas publicadas, Firebase real, Cloudflare, WhatsApp ni `main`.
+
+**Dónde se probó:** nube de Claude, emuladores `demo-armapartido` (auth, firestore, functions, storage) con la demo
+sembrada y el escenario base de Rambla. Pantallas sobre `claude/T-14-instalaciones` (PR #8, que ya ata la membresía
+a club y cuenta); el arreglo, sobre `demo/integracion`. Reglas: `firestore.rules` del repositorio (no las de la demo
+publicada, que son abiertas y las trabaja otro hilo).
+
+**Resultados:**
+- Pantallas, `node scripts/verify-accesos.cjs http://127.0.0.1:5173 <carpeta>` → **22 OK, 0 fallas**. Dueña en Admin
+  y en Centro de control (rambla y club-demo) → cerrar sesión → jugador en la misma pestaña: nunca aparece gestión
+  (mirando cada 120 ms), queda en Inicio, el menú del jugador no ofrece Mostrador/Cantina/Admin/Plataforma/Centro de
+  control, y "Atrás" o recargar con `?tab=` y la sesión guardada tampoco. Encargado con `?tab=admin|control|platform|
+  cantina` y cantina con cualquier `?tab=` (no tiene rol en Rambla): no entran; menú del encargado = solo Mostrador.
+  Celular 390 px: app del club, dueña → jugador, sin gestión. PR #8 `verify-instalaciones.cjs` → 23/23 (Mostrador).
+- Instalación y manifiesto: los dos manifiestos solo tienen id, nombres, íconos, colores, `start_url` y `scope`; nada
+  del código lee "instalada" o `display-mode` para decidir permisos (solo el botón Instalar). Abrir `/?tab=staff` como
+  jugador = Inicio (PR #8 y esta corrida).
+- Reglas, `cd scripts/reglas && npx -y firebase-tools@15 emulators:exec --only firestore "node accesos.rules-test.mjs
+  ../../firestore.rules"` → **32 de 32**: el jugador no se cambia el rol, no crea membresías ajenas ni de admin, no se
+  pone en `admins`, no toca el club ni lee agentDecisions/kpis/demoFeed/demo/recoveries/autoFillRuns, cobros ni
+  Clientes; el encargado no sube a nadie a admin; la cantina no se sube a staff; un mail de plataforma sin confirmar
+  no pasa ninguna regla.
+- Servidor, `node scripts/verify-accesos-servidor.mjs` → antes del arreglo **28 OK, 5 fallas**; después **34 OK,
+  0 fallas**. Jugador rechazado en 16 funciones de gestión (reserva de mostrador, hueco, categorías, turnos libres,
+  importar, pedidos, agente, demo*, marca*, mailPrueba); encargado rechazado en las de dueño/plataforma y aceptado
+  en `huecoVistaPrevia` (control).
+- `bash functions/test/run-all.sh` con el arreglo → salida 0 (150 OK, 0 fallas) · `npm run lint` 0 ·
+  `cd functions && npx tsc --noEmit` 0 · `npx vite build` 0.
+- Salidas y 30 capturas: project files `informes/accesos-2026-12-03/` (A-* cambio de sesión, B-* encargado/cantina,
+  C-* celular, D-impostor-antes/después Plataforma).
+
+**Defecto encontrado y arreglado (este PR):** una cuenta NUEVA con el mail de la plataforma sin confirmar era
+"plataforma". En el servidor, `esPlataforma` no pedía el mail confirmado en `armapartido-demo` ni en emuladores (y
+`mailPrueba` no lo pedía en ningún proyecto): pasaban `marcaPaquete`, `agenteRevisar`, `demoLatido` y `mailPrueba`,
+y por `requireClubAdminOrPlatform` también `demoEscenarioCargar`, `demoEjecutar`, `demoWhatsapp`, etc. En la app,
+Plataforma se mostraba entera (captura D-impostor-antes). La demo publicada deja crear cuentas con cualquier mail y
+ya tiene publicadas esas funciones (HANDOFF de las 07:15): **riesgo real en la demo publicada**, no verificado allí
+(no se tocó Firebase real). Arreglo: `esPlataforma` = `admins/{uid}`, o `bernardo@awalabs.com` con mail confirmado,
+o en la demo `plataforma@demo.armapartido.com` solo si es el uid de `demo/meta.uids.plataforma`; `mailPrueba` usa
+`esPlataforma`; la app exige mail confirmado (o cuenta `@demo.armapartido.com` en DEMO_MODE). T-D17 en DECISIONS,
+nota en API_CONTRACTS 2.5. Toca `functions/src/index.ts` (zona de Codex): solo `mailPrueba`, 5 líneas.
+
+**Observaciones sin arreglar (para el hilo de reglas o para Ber):**
+1. Cualquier cuenta con mail confirmado crea un club propio y queda de dueña, y puede crearlo ya con `paquete:
+   'completo'` y `marca` (saltea la revisión de marcas). Las reglas de update sí lo impiden; falta en create.
+2. `memberships` get: cualquiera con sesión lee la membresía de otro aunque no sea visible (ve el rol del encargado).
+3. Un admin del club puede nombrar admin a otro (por diseño, para confirmar con Ber cuando haya alta de clubes real).
+4. Firestore en memoria: después de cerrar sesión no se limpia la caché local (sin persistencia en disco; las reglas
+   igual rigen para lo nuevo). Bajo riesgo; `terminate` + `clearIndexedDbPersistence` si algún día se activa caché en disco.
+
+**Contratos que cambiaron:** quién es "plataforma" (T-D17). Ninguna colección ni callable nueva.
+**Quedó a medias / riesgos:** publicar el arreglo en la demo necesita orden de Ber (funciones). Hasta entonces, el
+riesgo de arriba sigue en `armapartido-demo` si nadie tiene ya una cuenta con `bernardo@awalabs.com` allí.
+**Siguiente para el otro agente:** Codex: revisar el cambio de `mailPrueba`. Hilo de reglas: observación 1.
+
 ## 2026-12-03 05:00 (UY) · Claude Code · rama `demo/integracion` · sin PR (commits directos a la integración)
 
 Codex llegó al límite; Claude Code tomó sus tareas P0/P1 de la demo (pedido de Ber del 03/12). Resumen del estado en
