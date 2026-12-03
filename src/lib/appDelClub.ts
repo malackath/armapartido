@@ -6,7 +6,9 @@
  */
 
 /** Subdominios que no son clubes. */
-const RESERVED = new Set(['www', 'demo', 'app', 'admin', 'api', 'mail']);
+const RESERVED = new Set(['www', 'demo', 'app', 'admin', 'api', 'mail', 'club']);
+/** Subdominios que abren otro club (docs/DOMINIOS.md): club-demo = la app del club Rambla en la compu del club. */
+const ALIASES: Record<string, string> = { clubdemo: 'rambla' };
 export const CLUB_STORAGE_KEY = 'ap-club';
 
 /** Clave del club en la dirección y en public/clubes/: el slug sin guiones ("los-jacarandas" → "losjacarandas"). */
@@ -14,10 +16,29 @@ export const clubAppKey = (club: { slug?: string; id: string }) => (club.slug ||
 
 export function clubSlugFrom(hostname: string, search: string): string {
   const fromQuery = new URLSearchParams(search).get('club') || '';
+  const alias = (k: string) => ALIASES[k] ?? k;
+  if (/^[a-z0-9-]{2,40}$/.test(fromQuery)) return alias(fromQuery.replace(/-/g, ''));
+  const m = hostname.toLowerCase().match(/^([a-z0-9-]{2,40})\.armapartido\.com$/);
+  if (m && !RESERVED.has(m[1])) return alias(m[1].replace(/-/g, ''));
+  return '';
+}
+
+/**
+ * Instalación de esta dirección, antes de aplicar el alias (T-14/T-33): "clubdemo" en club-demo.armapartido.com
+ * (app "Armá Partido Club" para la compu del club, manifiesto en public/clubes/clubdemo/) y el club en las demás.
+ * Mismo motor y mismos datos: solo cambia el nombre, el ícono y la pantalla de entrada; los permisos siguen siendo los del rol.
+ */
+export function appKeyFrom(hostname: string, search: string): string {
+  const fromQuery = new URLSearchParams(search).get('club') || '';
   if (/^[a-z0-9-]{2,40}$/.test(fromQuery)) return fromQuery.replace(/-/g, '');
   const m = hostname.toLowerCase().match(/^([a-z0-9-]{2,40})\.armapartido\.com$/);
   if (m && !RESERVED.has(m[1])) return m[1].replace(/-/g, '');
   return '';
+}
+
+export function currentAppKey(): string {
+  if (typeof window === 'undefined') return '';
+  return appKeyFrom(window.location.hostname, window.location.search);
 }
 
 /** El club de esta dirección (o el último que se abrió con ?club=, para la app instalada). */

@@ -551,6 +551,12 @@ service cloud.firestore {
           ]))
         );
 
+      // WhatsApp vinculado (docs/WHATSAPP.md): el jugador lo ve; solo el servidor lo escribe (callables whatsapp*).
+      match /whatsapp/{docId} {
+        allow get: if isValidId(uid) && isOwner(uid);
+        allow write: if false;
+      }
+
       match /private/{docId} {
         allow get: if isValidId(uid) && isValidId(docId) && (isOwner(uid) || isPlatformAdmin());
         allow list: if isOwner(uid) || isPlatformAdminEmail();
@@ -709,7 +715,8 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             isClubStaffOrAdmin(clubId) ||
-            (isClubMember(clubId) && incoming().createdByUid == request.auth.uid && incoming().type in ['direct', 'matched', 'tournament'])
+            // T-03b (03/12): la reserva directa del jugador la crea el servidor (reservaCrear, con candado); el celular ya no.
+            (isClubMember(clubId) && incoming().createdByUid == request.auth.uid && incoming().type in ['matched', 'tournament'])
           );
         allow update: if isEmailVerified() && isValidId(clubId) && isValidId(bookingId)
           && isValidBooking(incoming(), clubId, bookingId)
@@ -1052,6 +1059,29 @@ service cloud.firestore {
       match /autoFillRuns/{runId} {
         allow get, list: if isSignedIn() && isValidId(clubId) && (isClubStaffOrAdmin(clubId) || isPlatformAdmin());
         allow write: if false;
+      }
+
+      // Agente y demo comercial (03/12/2026): decisiones, indicadores, registro "En vivo" y config de la demo.
+      // Solo los escribe el servidor; los lee el personal del club o la plataforma. Los candados de reservas
+      // (slotLocks) no los lee nadie desde la app.
+      match /agentDecisions/{decisionId} {
+        allow get, list: if isSignedIn() && isValidId(clubId) && (isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+      match /kpis/{kpiId} {
+        allow get, list: if isSignedIn() && isValidId(clubId) && (isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+      match /demoFeed/{itemId} {
+        allow get, list: if isSignedIn() && isValidId(clubId) && (isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+      match /demo/{docId} {
+        allow get, list: if isSignedIn() && isValidId(clubId) && (isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+      match /slotLocks/{lockId} {
+        allow read, write: if false;
       }
 
       // ---------- Clientes, cuponeras, saldo y ventas (especificación clientes-ventas-kpis) ----------

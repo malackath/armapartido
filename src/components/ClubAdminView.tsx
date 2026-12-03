@@ -50,6 +50,16 @@ import { TuApp } from './appclub/TuApp';
 import { SugerenciasCategoria, useCategorySuggestions } from './Resultados';
 import { InvitadosAdmin } from './Invitados';
 import { AparienciaPanel } from './apariencia/AparienciaPanel';
+import { PanelEnVivo } from './demo/PanelEnVivo';
+import { DecisionesIA } from './demo/DecisionesIA';
+import { useAgentDecisions, useDemoConfig, useLiveKpis } from '../services/demoService';
+
+const PanelVivoAdmin: React.FC<{ clubId: string }> = ({ clubId }) => <PanelEnVivo kpis={useLiveKpis(clubId)} />;
+const DecisionesAdmin: React.FC<{ clubId: string }> = ({ clubId }) => {
+  const decisions = useAgentDecisions(clubId, addDaysISO(getTodayISO(), -1));
+  const cfg = useDemoConfig(clubId);
+  return <DecisionesIA decisions={decisions} youUid={cfg?.youUid} />;
+};
 
 interface ClubAdminViewProps {
   club: Club;
@@ -66,9 +76,11 @@ interface ClubAdminViewProps {
   onToast: (msg: string) => void;
 }
 
-type Section = 'courts' | 'prices' | 'fill' | 'members' | 'clients' | 'numbers' | 'tournaments' | 'cash' | 'packs' | 'cantina' | 'fixed' | 'report' | 'app' | 'apariencia' | 'club';
+type Section = 'ia' | 'vivo' | 'courts' | 'prices' | 'fill' | 'members' | 'clients' | 'numbers' | 'tournaments' | 'cash' | 'packs' | 'cantina' | 'fixed' | 'report' | 'app' | 'apariencia' | 'club';
 
 const SECTIONS: { id: Section; label: string; icon: BrandIconName; title: string; subtitle: string }[] = [
+  { id: 'vivo', label: 'Panel en vivo', icon: 'resultado', title: 'Panel en vivo', subtitle: 'Ocupación, recuperado, partidos generados y efectividad de los avisos de hoy. Se actualiza solo.' },
+  { id: 'ia', label: 'Decisiones de la IA', icon: 'falta-uno', title: 'Decisiones de la IA', subtitle: 'Cada turno libre que el agente revisó: qué hizo, a quién avisó, a quién no y por qué.' },
   { id: 'courts', label: 'Canchas y horarios', icon: 'cancha', title: 'Canchas y horarios', subtitle: 'Lo que cambies acá se ve al instante en la app de los jugadores y en el Mostrador.' },
   { id: 'prices', label: 'Precios y reglas', icon: 'pago-en-club', title: 'Precios y reglas', subtitle: 'Precio por turno, cancelación, faltas y Mercado Pago.' },
   { id: 'fill', label: 'Falta uno', icon: 'falta-uno', title: '"Falta uno" automático', subtitle: 'Cuando alguien se baja, la app busca reemplazo sola y te muestra los turnos recuperados.' },
@@ -493,7 +505,9 @@ export const ClubAdminView: React.FC<ClubAdminViewProps> = ({ club, courts, memb
     }
   };
 
-  const current = SECTIONS.find((s) => s.id === section)!;
+  // Panel en vivo y Decisiones de la IA: solo en clubes con el agente (hoy, la demo comercial).
+  const sections = SECTIONS.filter((x) => (x.id !== 'ia' && x.id !== 'vivo') || !!club.agent);
+  const current = sections.find((s) => s.id === section) ?? sections.find((s) => s.id === 'courts')!;
   const joinRequests = useJoinRequests(club.id, true);
   const catSuggestions = useCategorySuggestions(club.id, true);
   const pendingReviews = memberships.filter((m) => m.role === 'player' && m.categoryReview === 'pendiente').length + joinRequests.length + catSuggestions.length;
@@ -507,7 +521,7 @@ export const ClubAdminView: React.FC<ClubAdminViewProps> = ({ club, courts, memb
       <nav aria-label="Secciones de administración" className="-mx-4 mb-5 overflow-x-auto px-4 lg:mx-0 lg:mb-0 lg:overflow-visible lg:px-0">
         <p className="mb-2 hidden px-3 text-xs font-semibold tracking-wider text-muted uppercase lg:block">Administración</p>
         <div className="flex gap-2 lg:sticky lg:top-28 lg:flex-col lg:gap-0.5">
-          {SECTIONS.map((s) => (
+          {sections.map((s) => (
             <button
               key={s.id}
               type="button"
@@ -712,6 +726,10 @@ export const ClubAdminView: React.FC<ClubAdminViewProps> = ({ club, courts, memb
         {section === 'report' && (
           <MonthlyReportAdmin club={club} courts={courts} bookings={bookings} matches={proposedMatches} memberships={memberships} userProfile={userProfile} onToast={onToast} />
         )}
+
+        {section === 'vivo' && club.agent && <PanelVivoAdmin clubId={club.id} />}
+
+        {section === 'ia' && club.agent && <DecisionesAdmin clubId={club.id} />}
 
         {section === 'app' && <TuApp club={club} onToast={onToast} />}
 

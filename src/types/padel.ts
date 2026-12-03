@@ -143,6 +143,10 @@ export interface Club {
   guests?: ClubGuestsConfig;
   /** "Llenar turnos libres" automático (D12): apagado si falta. Cada club elige las franjas. */
   autoFill?: AutoFillConfig;
+  /** Club de la demo comercial (Club Rambla Pádel). Las funciones de demo solo responden con esto y DEMO_ENV=1. */
+  isDemo?: boolean;
+  /** Agente que llena turnos libres a cualquier hora (demo comercial). Sin dato = apagado. */
+  agent?: import('./demo').AgentConfig;
   /**
    * Quién puede sumarse al club desde la app (17/11/2026). Sin dato = 'abierto' (cualquiera).
    * 'solo_clientes': si su mail está en Clientes entra directo; si no, queda un pedido que aprueba el club.
@@ -681,6 +685,10 @@ export interface FillInvite {
   sentAt: string;
   /** Cómo llegó: aviso de la app (por defecto) o el link compartido por un jugador. */
   via?: 'aviso' | 'link' | 'guardia';
+  /** Cuándo contestó (ISO), lo escribe el servidor al ganar el lugar o al decir que no. */
+  answeredAt?: string;
+  /** Por dónde contestó (sin dato = la app). Lo escribe el servidor. */
+  channel?: 'app' | 'whatsapp';
   /** Invitado (etapa 6b): no es socio; sus datos para el partido van acá. */
   guest?: GuestInfo;
   createdAt?: unknown;

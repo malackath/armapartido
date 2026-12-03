@@ -1,4 +1,6 @@
 import React, { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { isVirtualUid } from '../demo/escenarios/jugadores';
+import { VirtualChip } from './demo/VirtualChip';
 import PhotoHeader from './PhotoHeader';
 import { BADGE_CLASSES, DropMatchButton, FillInvitesSection, MatchFillStatus, fillBadge, gotByApp, searchForMatch } from './FaltaUno';
 import { dropFromMatch } from '../services/firestoreService';
@@ -957,6 +959,7 @@ export const MatchmakingView: React.FC<MatchmakingViewProps> = ({
                             <div className="mt-1 flex flex-wrap items-center gap-1.5">
                               <CategoryBadge category={slot.category} />
                               {slot.guest && <span className="rounded-full bg-wait-bg px-2 py-0.5 text-[11.5px] font-bold text-wait">Invitado</span>}
+                              {isVirtualUid(slot.uid) && <VirtualChip />}
                               {got.has(slot.uid) && (
                                 <StatusChip kind="fu" icon="falta-uno">Lo consiguió la app</StatusChip>
                               )}

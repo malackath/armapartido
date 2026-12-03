@@ -3,6 +3,21 @@
 SaaS para clubes de pádel en Uruguay Marca: **Armá Partido** (armapartido.com).
 Cada club tiene su app marca blanca sobre una sola plataforma multi-club. Jugador con cuenta y categoría (1ra a 7ma) únicas.
 
+## Trabajo coordinado con Codex (desde 03/12/2026) — leer antes de tocar código
+- Documentación compartida en `docs/`: ARCHITECTURE, CURRENT_STATE, DEMO_PLAN, AI_AGENT, API_CONTRACTS, DATA_MODEL, TASK_BOARD, HANDOFF, DECISIONS, DEMO_SCRIPT, DOMINIOS (subdominios de armapartido.com; rambla y club-demo ya activos en la demo), WHATSAPP (auditoría del 094 202 607, Worker `correo-malackath` de otro proyecto: no tocar sin frase de Ber), PUSH_IPHONE. Codex lee `AGENTS.md`. Los Jacarandás queda intacto; la demo comercial va en `rambla_padel`.
+- Al empezar: leer la última entrada de `docs/HANDOFF.md` y las tareas **CC** de `docs/TASK_BOARD.md`. Al terminar: entrada nueva arriba en HANDOFF.
+- Dueños por zona (AGENTS.md §4): Claude Code = pantallas y cliente (`src/components`, `src/services`, `App.tsx`, `index.html`, `vite.config.ts`, `public`), demo vieja `src/demo/*.ts`, reglas e índices, `scripts/verify-*.cjs`, publicación desde la Mac. Codex = `functions/src` (salvo wallet y marca), `functions/test`, motor (`planificador.ts`, armado en `padelUtils.ts`, `simulador.ts`), `src/demo/escenarios/`, `src/types/demo.ts`. No editar archivos del otro sin acordarlo en HANDOFF.
+- Ramas: integración en `demo/integracion` (sale de `claude/project-thread-d9thop`); Claude Code en `claude/...`, Codex en `codex/T-xx-...`; PR a `demo/integracion`, merge sin rebase. Nada a `main` sin OK de Ber.
+- Contratos (tipos, colecciones, callables): solo cambios compatibles, documentados en API_CONTRACTS + DECISIONS + HANDOFF en el mismo PR.
+- Demo comercial: el motor, las reservas, los avisos y la sincronización son reales; solo la decisión de los jugadores virtuales `demo-v*` se simula y se etiqueta "Virtual".
+- Antes de construir una pantalla nueva o cambiar un diseño: vista previa para Ber.
+- Estado verificado al 03/12: lint, tsc de funciones y build OK; `cd functions && npm test` 118/118; `scripts/test-caja.ts` falla 1 por id viejo (T-00). En la nube hace falta `functions/.env.local` con `SIN_DISPARADORES=1`.
+
+## Demo comercial con agente IA (03/12, rama demo/integracion, sin publicar)
+- Estado: docs/DEVELOPMENT_STATUS.md · pendientes: docs/TODO.md · cómo presentarla: docs/DEMO_GUIDE.md.
+- Club Rambla Pádel (`rambla_padel`), agente (`functions/src/agente.ts`), virtuales y escenarios (`functions/src/demo.ts`, `src/demo/escenarios/`), centro de control y Decisiones de la IA (`src/components/demo/`), WhatsApp del lado de Armá Partido (`functions/src/whatsapp.ts`, `conversacion/reglas.ts`; el Worker no se tocó).
+- Pruebas: `functions/test/agente.emulator.mjs`, `whatsapp.emulator.mjs` (en `npm test`), `scripts/test-demo-agente.ts`, `scripts/test-conversacion.ts`, `scripts/verify-demo-ia.cjs` (de 8 a 20 h UY).
+
 ## Origen
 - Prototipo generado en Google AI Studio (React 19 + Vite + Tailwind 4 + Firebase Auth/Firestore + Express `server.ts` para FCM).
 - Diseño: Stitch. `design/DESIGN.md` (tokens), `design/mobile/` (5 pantallas jugador), `design/torneo/` (cuadro).
@@ -64,13 +79,21 @@ Cada club tiene su app marca blanca sobre una sola plataforma multi-club. Jugado
 - Tarjeta de cancha (`src/components/mostrador/CourtCard.tsx`): cancha 2:1 fija, azul = vidrio y verde = hormigón (`COURT_SURFACE`), insignia de pago sobre la foto. Ber odia el marrón: el color `wait` es naranja (#c2410c), nada de ocre.
 - Botón de pantalla completa en el Mostrador (`FullscreenButton`, API Fullscreen).
 
+## Mails con Resend (16/11, rama claude/project-thread-4a3ata)
+- `functions/src/mail.ts`: `sendMail(to, mail, tag)` llama a la API de Resend con `fetch` (sin librería), nunca tira error y deja registro en `mailLog` (solo servidor). Remitente `Armá Partido <avisos@armapartido.com>` (cambia con `MAIL_FROM`).
+- Secretos en Secret Manager (nunca en el código): `RESEND_API_KEY` y `MAIL_SOLO_A` (mails permitidos separados por coma; `*` = todos; vacío = no sale nada). En la demo `MAIL_SOLO_A` = el mail de Ber. Las cuentas `@demo.armapartido.com` nunca reciben mail.
+- Cargar secretos (en la Mac): `npx firebase-tools@15 functions:secrets:set RESEND_API_KEY --project armapartido-demo` (y lo mismo con `MAIL_SOLO_A`). Sin esos dos secretos el deploy de funciones falla.
+- `functions/src/mailTemplates.ts`: base común + "Confirmá tu cuenta" + aviso genérico. El informe mensual sigue en `src/lib/informeMail.ts` (diseño esperando OK de Ber).
+- `notify.ts` ahora manda mail en los avisos que lo llevan (matriz CHANNELS), solo a mails verificados. Callables nuevas: `mailConfirmarCuenta` (para el registro, 1 cada 2 min) y `mailPrueba` (solo plataforma).
+- En la nube de Claude, `functions/.env.local` con `SIN_DISPARADORES=1` no se sube al repo.
+
 ## Reglas
 - Nada de afiliaciones FIP/AAP/Federación ni nivel decimal en la UI: solo categoría.
 - Español de Uruguay: "cancha", nunca "pista".
 - Sin claves en el código: secretos en Secret Manager. `firebase-applet-config.json` es el proyecto de AI Studio y se reemplaza por el Firebase propio.
 
 ## Pendientes técnicos
-1. Hecho en `functions/` el armado, los vencimientos y sus avisos. Falta: avisos de cancelación y lista de espera de reservas comunes, mails (Resend), reglas de seguridad que impidan al celular escribir partidos armados.
+1. Hecho en `functions/` el armado, los vencimientos y sus avisos. Falta: avisos de cancelación y lista de espera de reservas comunes, informe mensual por mail (espera OK del diseño), reglas de seguridad que impidan al celular escribir partidos armados.
 2. Migrar a Firebase propio de Ber.
 3. Restringir el selector de rol (solo para demo).
 4. Mercado Pago real (cuenta de cada club, OAuth).

@@ -41,6 +41,7 @@ import {
 import {
   cancelBooking,
   createDirectBooking,
+  UserFacingError,
   joinCourtWaitlist,
   leaveCourtWaitlist,
 } from '../services/firestoreService';
@@ -258,6 +259,10 @@ export const PlayerBookingView: React.FC<PlayerBookingViewProps> = ({
       });
       onToast(`Reserva confirmada en ${selectedSlot.court.name} (${formatMinutes(selectedSlot.startMinute)} hs).`);
       setSelectedSlot(null);
+    } catch (err) {
+      // "Ese turno se acaba de ocupar." u otra regla del servidor, en criollo.
+      onToast(err instanceof UserFacingError ? err.message : 'No pudimos reservar. Probá de nuevo.');
+      setSelectedSlot(null);
     } finally {
       setBusy(false);
     }
@@ -280,6 +285,8 @@ export const PlayerBookingView: React.FC<PlayerBookingViewProps> = ({
           ? `Reserva cancelada. Se devolvieron ${formatUYU(refunded)} vía Mercado Pago.${waitlistMsg}`
           : `Reserva cancelada.${waitlistMsg}`
       );
+    } catch (err) {
+      onToast(err instanceof UserFacingError ? err.message : 'No pudimos cancelar. Probá de nuevo.');
     } finally {
       setBusy(false);
     }

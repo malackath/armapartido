@@ -5,10 +5,10 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { onDocumentCreated, onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { onRequest } from 'firebase-functions/v2/https';
 import { linkOrCreateClient } from './clientes';
-import type { MatchRequest, Modality } from '../../src/types/padel';
-import { formatCategory, formatDateFriendly, formatMinutes, getDayName, getDayOfWeekFromISO, getTodayISO, requestsOverlap } from '../../src/lib/padelUtils';
+import type { Booking, Club, Court, MatchRequest, Modality } from '../../src/types/padel';
+import { calculateSlotPrice, canCancelFree, formatCategory, formatDateFriendly, formatMinutes, getDayName, getDayOfWeekFromISO, getTodayISO, requestsOverlap } from '../../src/lib/padelUtils';
 import { db, isFakePlayer, makeId, now } from './admin';
-import { respondToMatch, sweepClub } from './engine';
+import { notifyWaitlist, respondToMatch, sweepClub } from './engine';
 import { runClock } from './clock';
 import { cancelStandby, offerStandby } from './guardia';
 import { confirmResult, decideSuggestion, reportResult } from './resultados';
@@ -25,9 +25,21 @@ import { alCambiarCuponera, GOOGLE_ON, APPLE_ON, appUrl, asegurarApple, cuponera
 import { servicioApple } from './wallet/appleServicio';
 import { leerNombreTira, tiraPng } from './wallet/tira';
 import { answerPair, endPair, invitePair, savePair } from './parejaFija';
+import { cancelarReservaConCandadoEnTx, reservarConCandadoEnTx } from './reservas';
+import { runAgent, syncAgentDecisions, updateLiveKpis } from './agente';
+import { forceVirtual, loadScenario, processVirtuals, requireDemoClub, saveVirtualConfig, simulateCancel } from './demo';
+import { esPlataforma } from './marca';
+import type { DemoScenario } from '../../src/types/demo';
+import { defineSecret } from 'firebase-functions/params';
+import { cambiarAjustes, crearCodigo, firmaValida, procesarEntrada, type WaEntrada } from './whatsapp';
+
+import { getAuth } from 'firebase-admin/auth';
+import { MAIL_SOLO_A, RESEND_API_KEY, sendMail } from './mail';
+import { APP_URL, confirmAccountMail, noticeMail } from './mailTemplates';
 
 // São Paulo: misma región que Firestore de la demo. Tope de instancias para que un error no dispare costos.
-setGlobalOptions({ region: 'southamerica-east1', maxInstances: 3, memory: '256MiB' });
+// Los secretos de Resend van en todas: cualquier aviso puede llevar mail (notify.ts).
+setGlobalOptions({ region: 'southamerica-east1', maxInstances: 3, memory: '256MiB', secrets: [RESEND_API_KEY, MAIL_SOLO_A] });
 
 const MODALITIES: Modality[] = ['masculino', 'femenino', 'mixto'];
 
@@ -53,6 +65,164 @@ async function requireMember(clubId: string, uid: string) {
   if (!snap.exists) throw new HttpsError('permission-denied', 'No sos jugador de este club.');
   return snap;
 }
+
+/** Reserva directa o de mostrador; toda cancha viva nace con sus slotLocks. */
+export const reservaCrear = onCall(async (req) => {
+  const uid = requireUid(req);
+  const d = (req.data ?? {}) as Record<string, unknown>;
+  const clubId = str(d.clubId);
+  const courtId = str(d.courtId);
+  const date = str(d.date, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpsError('invalid-argument', 'Fecha inválida.');
+  const startMinute = int(d.startMinute, 0, 1439, 'hora de inicio');
+  const endMinute = int(d.endMinute, 1, 1440, 'hora de fin');
+  if (endMinute <= startMinute) throw new HttpsError('invalid-argument', 'La franja está al revés.');
+  const kind = d.kind === 'counter' ? 'counter' : d.kind === 'direct' ? 'direct' : null;
+  if (!kind) throw new HttpsError('invalid-argument', 'Tipo de reserva inválido.');
+
+  const [member, clubSnap, courtSnap, profile] = await Promise.all([
+    requireMember(clubId, uid),
+    db.doc(`clubs/${clubId}`).get(),
+    db.doc(`clubs/${clubId}/courts/${courtId}`).get(),
+    db.doc(`users/${uid}`).get(),
+  ]);
+  if (!clubSnap.exists) throw new HttpsError('not-found', 'Club inexistente.');
+  if (!courtSnap.exists || courtSnap.get('active') === false) throw new HttpsError('not-found', 'Cancha inexistente.');
+  const club = { ...(clubSnap.data() as Club), id: clubId };
+  const court = { ...(courtSnap.data() as Court), id: courtId };
+  const role = member.get('role');
+  if (kind === 'counter' && role !== 'staff' && role !== 'admin' && club.ownerUid !== uid) {
+    throw new HttpsError('permission-denied', 'Solo el club puede cargar reservas de mostrador.');
+  }
+
+  const paymentChoice = d.paymentChoice === 'mercadopago' ? 'mercadopago' : 'club';
+  const totalPrice = calculateSlotPrice(club, date, startMinute);
+  const peakDeposit = typeof d.peakDeposit === 'number' && d.peakDeposit > 0 ? Math.min(d.peakDeposit, totalPrice) : 0;
+  const directDeposit = kind === 'direct' && paymentChoice === 'mercadopago' && (peakDeposit > 0 || club.mpMode === 'deposit');
+  const directPaid = kind === 'direct' && paymentChoice === 'mercadopago'
+    ? peakDeposit || (directDeposit ? Math.round((totalPrice * club.mpDepositPercent) / 100) : totalPrice)
+    : 0;
+  const paidNow = kind === 'counter' && d.paidNow === true;
+  const paidAmount = kind === 'counter' ? (paidNow ? totalPrice : 0) : directPaid;
+  const guestName = kind === 'direct'
+    ? (str(profile.get('displayName'), 80) || str(member.get('displayName'), 80) || 'Jugador')
+    : str(d.guestName, 80).trim();
+  if (kind === 'counter' && !guestName) throw new HttpsError('invalid-argument', 'Falta el nombre de la reserva.');
+  const phone = str(d.phone, 20).trim();
+  const storedName = kind === 'counter' && phone ? `${guestName.slice(0, 55)} · ${phone}` : guestName;
+  const bookingId = makeId('bk');
+  const booking: Booking & Record<string, unknown> = {
+    id: bookingId,
+    clubId,
+    courtId,
+    courtName: court.name,
+    date,
+    startMinute,
+    endMinute,
+    type: kind,
+    status: 'confirmed',
+    createdByUid: uid,
+    playerUids: kind === 'direct' ? [uid] : [],
+    guestName: storedName,
+    totalPrice,
+    paidAmount,
+    paymentMethod: paymentChoice,
+    paymentStatus: paidAmount > 0 ? (directDeposit ? 'deposit_paid' : 'paid') : 'pending',
+    holdExpiresAt: '',
+    ...(str(d.clientId) ? { clientId: str(d.clientId) } : {}),
+  };
+  const paymentMethod = str(d.method, 30) || paymentChoice;
+  await db.runTransaction(async (tx) => {
+    await reservarConCandadoEnTx(tx, { club, booking, by: kind === 'direct' ? 'player' : 'counter' });
+    if (paidAmount > 0) {
+      const payId = makeId('pay');
+      tx.set(db.doc(`clubs/${clubId}/payments/${payId}`), {
+        id: payId,
+        clubId,
+        uid,
+        clubOwnerUid: club.ownerUid,
+        payerName: guestName,
+        referenceId: bookingId,
+        amount: paidAmount,
+        method: paymentMethod,
+        kind: directDeposit ? 'booking_deposit' : 'booking_full',
+        ...(kind === 'counter' ? { rubro: 'cancha' } : {}),
+        ...(booking.clientId ? { clientId: booking.clientId } : {}),
+        status: 'completed',
+        createdAt: now(),
+      });
+    }
+  });
+  await notify({
+    clubId,
+    recipientUid: kind === 'direct' ? uid : booking.createdByUid,
+    eventType: 'booking_confirmed',
+    title: `Reserva confirmada · ${club.name}`,
+    body: `${court.name} el ${formatDateFriendly(date, false)} a las ${formatMinutes(startMinute)} hs.`,
+  });
+  return { booking };
+});
+
+/** Cancela la reserva y libera sus slotLocks en la misma transacción. */
+export const reservaCancelar = onCall(async (req) => {
+  const uid = requireUid(req);
+  const d = (req.data ?? {}) as Record<string, unknown>;
+  const clubId = str(d.clubId);
+  const bookingId = str(d.bookingId);
+  if (!bookingId) throw new HttpsError('invalid-argument', 'Reserva inválida.');
+  const [member, clubSnap, bookingSnap] = await Promise.all([
+    requireMember(clubId, uid),
+    db.doc(`clubs/${clubId}`).get(),
+    db.doc(`clubs/${clubId}/bookings/${bookingId}`).get(),
+  ]);
+  if (!clubSnap.exists) throw new HttpsError('not-found', 'Club inexistente.');
+  if (!bookingSnap.exists) throw new HttpsError('not-found', 'La reserva ya no existe.');
+  const club = { ...(clubSnap.data() as Club), id: clubId };
+  const booking = { ...(bookingSnap.data() as Booking), id: bookingId };
+  const role = member.get('role');
+  if (booking.createdByUid !== uid && role !== 'staff' && role !== 'admin' && club.ownerUid !== uid) {
+    throw new HttpsError('permission-denied', 'No podés cancelar esa reserva.');
+  }
+  if (booking.status === 'cancelled') return { refunded: 0, notifiedWaitlistCount: 0 };
+  const refundAmount = canCancelFree(club, booking.date, booking.startMinute) ? booking.paidAmount : 0;
+  const cancelled = await db.runTransaction(async (tx) => {
+    const didCancel = await cancelarReservaConCandadoEnTx(tx, {
+      club,
+      booking,
+      patch: { paymentStatus: refundAmount > 0 ? 'refunded' : booking.paymentStatus },
+    });
+    if (!didCancel) return false;
+    if (refundAmount > 0) {
+      const payId = makeId('pay');
+      tx.set(db.doc(`clubs/${clubId}/payments/${payId}`), {
+        id: payId,
+        clubId,
+        uid: booking.createdByUid,
+        clubOwnerUid: club.ownerUid,
+        payerName: booking.guestName || 'Jugador',
+        referenceId: booking.id,
+        amount: -refundAmount,
+        method: 'mercadopago',
+        kind: 'refund',
+        status: 'completed',
+        createdAt: now(),
+      });
+    }
+    return true;
+  });
+  if (!cancelled) return { refunded: 0, notifiedWaitlistCount: 0 };
+  await notify({
+    clubId,
+    recipientUid: booking.createdByUid,
+    eventType: 'booking_cancelled',
+    title: `Reserva cancelada · ${club.name}`,
+    body: refundAmount > 0
+      ? `Se canceló ${booking.courtName} (${booking.date} ${formatMinutes(booking.startMinute)}) con devolución automática.`
+      : `Se canceló ${booking.courtName} (${booking.date} ${formatMinutes(booking.startMinute)}).`,
+  });
+  const notifiedWaitlistCount = await notifyWaitlist(clubId, booking);
+  return { refunded: refundAmount, notifiedWaitlistCount };
+});
 
 /** Carga un pedido para jugar y prueba armar el partido en el momento. */
 export const armadoCrearPedido = onCall(async (req) => {
@@ -558,3 +728,220 @@ export const walletCupones = GOOGLE_ON
       res.send(tiraPng(t.usados, t.total, t.colores));
     })
   : undefined;
+
+// ─── Mails (Resend) ───────────────────────────────────────────────────────────
+
+const PLATFORM_EMAILS = ['bernardo@awalabs.com', 'plataforma@demo.armapartido.com'];
+
+/** Manda el mail "Confirmá tu cuenta" al mail de quien lo pide (para el registro). Máximo uno cada 2 minutos. */
+export const mailConfirmarCuenta = onCall(async (req) => {
+  const uid = requireUid(req);
+  const user = await getAuth().getUser(uid);
+  if (!user.email) throw new HttpsError('failed-precondition', 'Tu cuenta no tiene mail.');
+  if (user.emailVerified) return { status: 'ya_confirmada' };
+  const stateRef = db.doc(`mailState/${uid}`);
+  const last = (await stateRef.get()).get('confirmSentAt');
+  if (last && Date.now() - last.toMillis() < 2 * 60 * 1000) {
+    throw new HttpsError('resource-exhausted', 'Ya te mandamos el mail hace un ratito. Revisá tu casilla (y el correo no deseado).');
+  }
+  const link = await getAuth().generateEmailVerificationLink(user.email, { url: APP_URL });
+  const firstName = (user.displayName || '').split(' ')[0] || '';
+  const clubId = str(req.data?.clubId);
+  let clubName: string | undefined;
+  if (/^[a-zA-Z0-9_-]{1,128}$/.test(clubId)) {
+    const club = await db.doc(`clubs/${clubId}`).get();
+    if (typeof club.get('name') === 'string') clubName = club.get('name');
+  }
+  const r = await sendMail(user.email, confirmAccountMail({ firstName, link, clubName }), 'confirmar-cuenta');
+  await stateRef.set({ confirmSentAt: now() }, { merge: true });
+  return { status: r.status };
+});
+
+/** Prueba de mails para la plataforma: manda las plantillas al mail indicado (igual pasa por MAIL_SOLO_A). */
+export const mailPrueba = onCall(async (req) => {
+  requireUid(req);
+  const email = String(req.auth?.token.email || '').toLowerCase();
+  const isAdmin = PLATFORM_EMAILS.includes(email) || (await db.doc(`admins/${req.auth!.uid}`).get()).exists;
+  if (!isAdmin) throw new HttpsError('permission-denied', 'Solo la plataforma puede mandar mails de prueba.');
+  const to = str(req.data?.to, 254);
+  const confirm = await sendMail(
+    to,
+    confirmAccountMail({ firstName: 'Ber', link: `${APP_URL}/?prueba=confirmar`, clubName: 'Club de prueba' }),
+    'prueba:confirmar-cuenta'
+  );
+  const notice = await sendMail(
+    to,
+    noticeMail({
+      title: 'Tu partido está confirmado',
+      body: 'Sábado 21 a las 19:30 en la Cancha 2. Ya son 4 de la misma categoría. (Mail de prueba)',
+      url: `${APP_URL}/?tab=matchmaking`,
+      clubName: 'Club de prueba',
+    }),
+    'prueba:aviso'
+  );
+  logger.info('mailPrueba', { by: email, confirm, notice });
+  return { confirm, notice };
+});
+
+// -----------------------------------------------------------------------------
+// Agente y demo comercial (03/12/2026, DEMO_PLAN y AI_AGENT). Las callables demo* exigen DEMO_ENV=1 y club de demo.
+// -----------------------------------------------------------------------------
+
+/** Dueño o administrador del club, o la plataforma. Para Rambla recién creado, también la cuenta "dueno" de la demo. */
+async function requireClubAdminOrPlatform(req: CallableRequest, clubId: string) {
+  const uid = requireUid(req);
+  if (await esPlataforma(req)) return uid;
+  const club = await db.doc(`clubs/${clubId}`).get();
+  if (club.exists && club.get('ownerUid') === uid) return uid;
+  const m = await db.doc(`clubs/${clubId}/memberships/${uid}`).get();
+  if (m.exists && m.get('role') === 'admin') return uid;
+  if (!club.exists && ((await db.doc('demo/meta').get()).get('uids.dueno') as string | undefined) === uid) return uid;
+  throw new HttpsError('permission-denied', 'Solo el dueño del club o la plataforma.');
+}
+
+/** "Ejecutar ahora" del agente (también fuera de la demo, para el administrador). */
+export const agenteRevisar = onCall({ timeoutSeconds: 120 }, async (req) => {
+  const clubId = str(req.data?.clubId);
+  await requireClubAdminOrPlatform(req, clubId);
+  const report = await runAgent(clubId, new Date(), 'manual');
+  await syncAgentDecisions(clubId);
+  await updateLiveKpis(clubId);
+  return report;
+});
+
+export const demoEscenarioCargar = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async (req) => {
+  const clubId = str(req.data?.clubId);
+  await requireDemoClub(clubId);
+  await requireClubAdminOrPlatform(req, clubId);
+  const scenario = str(req.data?.escenario || 'base') as DemoScenario;
+  const seed = req.data?.seed === undefined ? 42 : int(req.data.seed, 1, 1_000_000, 'semilla');
+  return loadScenario({ clubId, scenario, seed });
+});
+
+export const demoConfigGuardar = onCall(async (req) => {
+  const clubId = str(req.data?.clubId);
+  await requireDemoClub(clubId);
+  await requireClubAdminOrPlatform(req, clubId);
+  return saveVirtualConfig(clubId, (req.data?.virtual ?? {}) as Record<string, unknown>);
+});
+
+export const demoEjecutar = onCall({ timeoutSeconds: 300 }, async (req) => {
+  const clubId = str(req.data?.clubId);
+  await requireDemoClub(clubId);
+  await requireClubAdminOrPlatform(req, clubId);
+  const que = str(req.data?.que);
+  const nowDate = new Date();
+  let result: unknown;
+  if (que === 'agente') result = await runAgent(clubId, nowDate, 'manual');
+  else if (que === 'reloj') result = await runClock(nowDate, clubId);
+  else if (que === 'armado') result = { proposed: (await sweepClub(clubId, 'system_demo')) ? 1 : 0 };
+  else if (que === 'virtuales') result = await processVirtuals(clubId, nowDate);
+  else throw new HttpsError('invalid-argument', 'Qué ejecutar: agente, reloj, armado o virtuales.');
+  await syncAgentDecisions(clubId, nowDate);
+  await updateLiveKpis(clubId, nowDate);
+  return result;
+});
+
+export const demoCancelar = onCall(async (req) => {
+  const clubId = str(req.data?.clubId);
+  await requireDemoClub(clubId);
+  await requireClubAdminOrPlatform(req, clubId);
+  const r = await simulateCancel({ clubId, matchId: str(req.data?.matchId) || undefined, uid: str(req.data?.uid) || undefined });
+  await updateLiveKpis(clubId);
+  return r;
+});
+
+/** Lo llama el centro de control cada 5 s: respuestas virtuales vencidas, decisiones e indicadores al día. */
+export const demoLatido = onCall(async (req) => {
+  const uid = requireUid(req);
+  const clubId = str(req.data?.clubId);
+  await requireDemoClub(clubId);
+  if (!(await esPlataforma(req))) await requireStaff(clubId, uid);
+  const nowDate = new Date();
+  const v = await processVirtuals(clubId, nowDate);
+  const changed = await syncAgentDecisions(clubId, nowDate);
+  if (v.accepted || v.declined || changed) await updateLiveKpis(clubId, nowDate);
+  return { ...v, changed };
+});
+
+export const demoForzarRespuesta = onCall(async (req) => {
+  const clubId = str(req.data?.clubId);
+  await requireDemoClub(clubId);
+  await requireClubAdminOrPlatform(req, clubId);
+  const decision = str(req.data?.decision) === 'decline' ? 'decline' : 'accept';
+  const r = await forceVirtual({ clubId, inviteId: str(req.data?.inviteId, 256), decision });
+  await syncAgentDecisions(clubId);
+  await updateLiveKpis(clubId);
+  return r;
+});
+
+/** "Aviso de prueba al iPhone": un aviso real (bandeja + push) a la cuenta "Vos" de la demo. */
+export const demoAvisoPrueba = onCall(async (req) => {
+  const clubId = str(req.data?.clubId);
+  await requireDemoClub(clubId);
+  await requireClubAdminOrPlatform(req, clubId);
+  const you = ((await db.doc(`clubs/${clubId}/demo/config`).get()).get('youUid') as string) || '';
+  if (!you) throw new HttpsError('failed-precondition', 'Falta cargar el escenario.');
+  await notify({ clubId, recipientUid: you, eventType: 'fill_update', title: 'Aviso de prueba · Club Rambla Pádel', body: 'Si ves esto en el iPhone, los avisos funcionan. Tocalo para abrir la app.', tab: 'home' });
+  return { sent: true };
+});
+
+
+// ─── WhatsApp (docs/WHATSAPP.md, D-06) ───────────────────────────────────────
+// La entrada desde el Worker se prende con WHATSAPP=1 en functions/.env y el secreto WA_PUENTE_SECRET
+// (mismo valor en el Worker). Apagada, la función no se publica y nada cambia.
+const WA_ON = process.env.WHATSAPP === '1';
+const WA_PUENTE_SECRET = WA_ON ? defineSecret('WA_PUENTE_SECRET') : null;
+
+/** Código de 6 dígitos para vincular el WhatsApp del jugador (Perfil → Avisos → WhatsApp). */
+export const whatsappCodigo = onCall(async (req) => {
+  const uid = requireUid(req);
+  const clubId = str(req.data?.clubId);
+  return crearCodigo(uid, clubId);
+});
+
+export const whatsappAjustes = onCall(async (req) => {
+  const uid = requireUid(req);
+  const accion = str(req.data?.accion);
+  if (accion !== 'prender' && accion !== 'apagar' && accion !== 'desvincular') throw new HttpsError('invalid-argument', 'Acción: prender, apagar o desvincular.');
+  return cambiarAjustes(uid, accion);
+});
+
+export const waEntrada = WA_ON
+  ? onRequest({ secrets: WA_PUENTE_SECRET ? [WA_PUENTE_SECRET] : [], maxInstances: 5, timeoutSeconds: 60 }, async (req, res) => {
+      if (req.method !== 'POST') return void res.status(405).send('Solo POST.');
+      const crudo = req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}));
+      if (!firmaValida(crudo, req.get('X-AP-Firma') ?? undefined, WA_PUENTE_SECRET?.value())) return void res.status(401).send('Firma inválida.');
+      try {
+        const r = await procesarEntrada(req.body as WaEntrada);
+        res.json({ enviar: r.enviar });
+      } catch (err) {
+        logger.error('waEntrada', { err: String(err) });
+        res.status(err instanceof HttpsError ? 400 : 500).json({ enviar: [{ tipo: 'text', texto: 'Uy, algo falló de nuestro lado. Probá en un rato o usá la app.' }] });
+      }
+    })
+  : undefined;
+
+/**
+ * Probador de WhatsApp del centro de control (solo demo): manda un mensaje como si lo escribiera "Vos" desde su
+ * WhatsApp y devuelve lo que contestaría la app. Usa el mismo procesarEntrada que el puente real; la pantalla lo
+ * etiqueta como probador porque no pasa por Meta.
+ */
+export const demoWhatsapp = onCall(async (req) => {
+  const clubId = str(req.data?.clubId);
+  await requireDemoClub(clubId);
+  await requireClubAdminOrPlatform(req, clubId);
+  const you = ((await db.doc(`clubs/${clubId}/demo/config`).get()).get('youUid') as string) || '';
+  if (!you) throw new HttpsError('failed-precondition', 'Falta cargar el escenario.');
+  const est = await db.doc(`users/${you}/whatsapp/estado`).get();
+  let waId = (est.get('waId') as string | undefined) ?? '';
+  if (!waId) {
+    // Sin vínculo real: vincula un número de prueba (no existe en WhatsApp, nunca recibe nada).
+    const c = await crearCodigo(you, clubId);
+    waId = '5980000' + you.replace(/\D/g, '').slice(-4).padStart(4, '0');
+    await procesarEntrada({ waId, tipo: 'text', texto: `ARMA ${c.codigo}`, mensajeId: `probador_${Date.now()}_link` });
+    await db.doc(`users/${you}/whatsapp/estado`).set({ simulado: true }, { merge: true });
+  }
+  const r = await procesarEntrada({ waId, tipo: str(req.data?.botonId) ? 'interactive' : 'text', texto: str(req.data?.texto, 300), botonId: str(req.data?.botonId, 120) || undefined, mensajeId: `probador_${Date.now()}_${Math.random().toString(36).slice(2, 8)}` });
+  return r;
+});

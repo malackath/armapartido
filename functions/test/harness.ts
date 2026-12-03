@@ -16,3 +16,10 @@ export { GoogleWallet, linkGuardar, objetoGoogle, idObjeto } from '../src/wallet
 export { armarPkpass, passJson, zip, tokenPase, tokenValido } from '../src/wallet/apple';
 export { tiraPng, leerNombreTira, estadosCupones } from '../src/wallet/tira';
 export { syncClubPairs, syncPair } from '../src/parejaFija';
+export { reservarConCandado, cancelarReservaConCandado, slotLockId, slotLockStarts } from '../src/reservas';
+export { runAgent, syncAgentDecisions, updateLiveKpis } from '../src/agente';
+export { loadScenario, processVirtuals, simulateCancel, requireDemoClub, forceVirtual } from '../src/demo';
+export { procesarEntrada, crearCodigo, cambiarAjustes, firmar, firmaValida, enviarWhatsApp, botonesInvitacion } from '../src/whatsapp';
+export { pedirPartido } from '../src/agente';
+export { notify } from '../src/notify';
+export { addDaysISO } from '../../src/lib/padelUtils';

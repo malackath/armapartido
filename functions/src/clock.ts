@@ -11,6 +11,9 @@ import { maybeRunAutoFill } from './autofill';
 import { syncClubPairs } from './parejaFija';
 import { CHOICE_DEADLINE_MINUTES, isoDate, slotStart } from './fillRules';
 import { notify } from './notify';
+import { cancelarReservaConCandado } from './reservas';
+import { agentOn, runAgent, syncAgentDecisions, updateLiveKpis } from './agente';
+import { processVirtuals } from './demo';
 
 export interface ClockReport {
   clubs: number;
@@ -24,6 +27,8 @@ export interface ClockReport {
   autoFillOpened: number;
   autoFillCourtTaken: number;
   pairRequestsCreated: number;
+  agentOpened: number;
+  virtualAnswers: number;
 }
 
 
@@ -34,14 +39,15 @@ export interface ClockReport {
  * 3. Pedidos del mismo día sin armar: aviso automático una hora antes (antes era un botón).
  * 4. Pedidos puntuales cuya franja ya pasó: quedan vencidos.
  */
-export async function runClock(nowDate = new Date()): Promise<ClockReport> {
+export async function runClock(nowDate = new Date(), onlyClubId?: string): Promise<ClockReport> {
   const nowISO = nowDate.toISOString();
   const today = isoDate(nowDate);
   const nowMin = nowDate.getHours() * 60 + nowDate.getMinutes();
-  const report: ClockReport = { clubs: 0, expiredMatches: 0, releasedHolds: 0, unfilledAlerts: 0, expiredRequests: 0, searchesClosed: 0, invitesSent: 0, recoveriesSettled: 0, autoFillOpened: 0, autoFillCourtTaken: 0, pairRequestsCreated: 0 };
+  const report: ClockReport = { clubs: 0, expiredMatches: 0, releasedHolds: 0, unfilledAlerts: 0, expiredRequests: 0, searchesClosed: 0, invitesSent: 0, recoveriesSettled: 0, autoFillOpened: 0, autoFillCourtTaken: 0, pairRequestsCreated: 0, agentOpened: 0, virtualAnswers: 0 };
 
   const clubs = await db.collection('clubs').get();
   for (const clubDoc of clubs.docs) {
+    if (onlyClubId && clubDoc.id !== onlyClubId) continue;
     report.clubs++;
     const clubId = clubDoc.id;
     const clubName = (clubDoc.get('name') as string) || 'tu club';
@@ -101,7 +107,10 @@ export async function runClock(nowDate = new Date()): Promise<ClockReport> {
         // Turno libre automático (etapa 4): la cancha se retiene como mucho hasta 3 h antes aunque la búsqueda siga.
         if (liveBookingIds.has(d.id) && b.createdByUid !== AUTO_FILL_UID) continue;
         if (!b.holdExpiresAt || b.holdExpiresAt > nowISO) continue;
-        await d.ref.update({ status: 'cancelled', updatedAt: now() });
+        await cancelarReservaConCandado({
+          club: { ...(clubDoc.data() as Club), id: clubId },
+          booking: { ...b, id: d.id },
+        });
         report.releasedHolds++;
       }
 
@@ -138,6 +147,20 @@ export async function runClock(nowDate = new Date()): Promise<ClockReport> {
 
       // 7. Parejas fijas: cada 10 minutos se renuevan sus pedidos semanales (semana nueva, horarios cambiados, tope).
       if (nowDate.getMinutes() % 10 === 0) report.pairRequestsCreated += await syncClubPairs(clubId);
+
+      // 8. Agente (clubes que lo encendieron) y, en la demo, las respuestas de los jugadores virtuales.
+      const clubData = { ...(clubDoc.data() as Club), id: clubId };
+      if (clubData.isDemo && process.env.DEMO_ENV === '1') {
+        const v = await processVirtuals(clubId, nowDate);
+        report.virtualAnswers += v.accepted + v.declined;
+      }
+      // Cada 5 minutos (cuidar lecturas de Firestore): con el centro de control abierto, el latido lo hace cada 5 s.
+      if (agentOn(clubData.agent) && (onlyClubId || nowDate.getMinutes() % 5 === 0)) {
+        const opened = (await runAgent(clubId, nowDate, 'clock')).opened.length;
+        report.agentOpened += opened;
+        const changed = await syncAgentDecisions(clubId, nowDate);
+        if (opened || changed || nowDate.getMinutes() % 30 === 0) await updateLiveKpis(clubId, nowDate);
+      }
 
       // 3 y 4. Pedidos en espera
       for (const d of waiting.docs) {

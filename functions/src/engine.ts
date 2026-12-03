@@ -1,7 +1,6 @@
 import type { Booking, Club, ClubMembership, Court, MatchRequest, ProposedMatch, ProposedSlot } from '../../src/types/padel';
 import {
   addDaysISO,
-  busyUidsAt,
   calculateSlotPrice,
   formatDateFriendly,
   formatMinutes,
@@ -10,9 +9,11 @@ import {
 } from '../../src/lib/padelUtils';
 import { bestMatch, historyFromBookings, type Affinity, type PlannedMatch } from '../../src/lib/planificador';
 import { FieldValue } from 'firebase-admin/firestore';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { db, isFakePlayer, makeId, now } from './admin';
 import { notify } from './notify';
 import { replaceInPendingMatch } from './fill';
+import { cancelarReservaConCandadoEnTx, reservarConCandadoEnTx } from './reservas';
 
 /** Otro proceso tomó a esos jugadores o esa cancha mientras armábamos: se reintenta con datos frescos. */
 export class Conflict extends Error {}
@@ -105,7 +106,7 @@ export async function sweepClub(
       await notifyProposed(ctx.club, proposed);
       return proposed;
     } catch (err) {
-      if (err instanceof Conflict) continue;
+      if (err instanceof Conflict || (err instanceof HttpsError && (err.code === 'already-exists' || err.code === 'failed-precondition'))) continue;
       throw err;
     }
   }
@@ -144,30 +145,7 @@ async function commitCandidate(club: Club, c: MatchCandidateResult | PlannedMatc
     const reqRefs = c.usedRequestIds.map((id) => clubRef.collection('matchRequests').doc(id));
     const reqSnaps = await tx.getAll(...reqRefs);
     if (reqSnaps.some((s) => !s.exists || s.get('status') !== 'waiting')) throw new Conflict('request taken');
-    const sameCourt = await tx.get(
-      clubRef.collection('bookings').where('courtId', '==', c.court.id).where('date', '==', c.date)
-    );
-    const busy = sameCourt.docs.some((d) => {
-      const b = d.data() as Booking;
-      return (b.status === 'confirmed' || b.status === 'held') && b.startMinute < c.endMinute && b.endMinute > c.startMinute;
-    });
-    if (busy) throw new Conflict('court taken');
-
-    // Ninguno de los 4 puede tener otra reserva o partido propuesto que se pise (en cualquier cancha).
-    const [sameDay, pendingSameDay] = await Promise.all([
-      tx.get(clubRef.collection('bookings').where('date', '==', c.date)),
-      tx.get(clubRef.collection('proposedMatches').where('date', '==', c.date)),
-    ]);
-    const taken = busyUidsAt(
-      sameDay.docs.map((d) => ({ ...(d.data() as Booking), id: d.id })),
-      pendingSameDay.docs.map((d) => ({ ...(d.data() as ProposedMatch), id: d.id })),
-      c.date,
-      c.startMinute,
-      c.endMinute
-    );
-    if (proposed.playerUids.some((u) => taken.has(u))) throw new Conflict('player busy');
-
-    tx.set(clubRef.collection('bookings').doc(bookingId), {
+    await reservarConCandadoEnTx(tx, { club, by: 'match', proposedMatchId: matchId, booking: {
       id: bookingId,
       clubId: club.id,
       courtId: c.court.id,
@@ -188,7 +166,7 @@ async function commitCandidate(club: Club, c: MatchCandidateResult | PlannedMatc
       ...(proposed.teamA ? { teamA: proposed.teamA, teamB: proposed.teamB } : {}),
       createdAt: now(),
       updatedAt: now(),
-    });
+    } });
     tx.set(clubRef.collection('proposedMatches').doc(matchId), { ...proposed, createdAt: now(), updatedAt: now() });
     for (const ref of reqRefs) tx.update(ref, { status: 'proposed', updatedAt: now() });
   });
@@ -226,7 +204,7 @@ export async function respondToMatch(params: {
   if (decision === 'accepted') {
     // En una transacción: si dos aceptan a la vez, ninguno pisa al otro.
     const outcome = await db.runTransaction(async (tx) => {
-      const snap = await tx.get(matchRef);
+      const [snap, clubSnap] = await tx.getAll(matchRef, clubRef);
       if (!snap.exists) return { result: 'already_closed' as const };
       const m = snap.data() as ProposedMatch;
       if (m.status !== 'pending') return { result: m.status === 'confirmed' ? ('confirmed' as const) : ('already_closed' as const) };
@@ -235,10 +213,21 @@ export async function respondToMatch(params: {
       // Lecturas antes de escribir (regla de las transacciones). Un lugar sin pedido (invitado, link, guardia)
       // o un pedido borrado no frena la confirmación: antes tiraba INTERNAL y el partido quedaba en 3/4.
       const reqIds = [...new Set(slots.map((s) => s.requestId).filter((id): id is string => !!id))];
+      const bookingRef = clubRef.collection('bookings').doc(m.bookingId);
+      const bookingSnap = all ? await tx.get(bookingRef) : null;
       const reqSnaps = all && reqIds.length ? await tx.getAll(...reqIds.map((id) => clubRef.collection('matchRequests').doc(id))) : [];
+      if (all) {
+        if (!bookingSnap?.exists) throw new HttpsError('not-found', 'La reserva ya no existe.');
+        const club = { ...(clubSnap.data() as Club), id: clubId };
+        await reservarConCandadoEnTx(tx, {
+          club,
+          by: 'match',
+          proposedMatchId: matchId,
+          booking: { ...(bookingSnap.data() as Booking), id: m.bookingId, status: 'confirmed', holdExpiresAt: '' },
+        });
+      }
       tx.update(matchRef, { slots, status: all ? 'confirmed' : 'pending', updatedAt: now() });
       if (all) {
-        tx.update(clubRef.collection('bookings').doc(m.bookingId), { status: 'confirmed', holdExpiresAt: '', updatedAt: now() });
         for (const rs of reqSnaps) {
           if (rs.exists) tx.update(rs.ref, { status: 'confirmed', updatedAt: now() });
         }
@@ -291,16 +280,22 @@ export async function releaseMatch(
   const clubRef = db.doc(`clubs/${clubId}`);
   const matchRef = clubRef.collection('proposedMatches').doc(matchId);
   return db.runTransaction(async (tx) => {
-    const snap = await tx.get(matchRef);
+    const [snap, clubSnap] = await tx.getAll(matchRef, clubRef);
     if (!snap.exists) return null;
     const m = snap.data() as ProposedMatch;
     if (m.status !== 'pending') return null;
     const reqIds = [...new Set(m.slots.map((s) => s.requestId))];
+    const bookingSnap = await tx.get(clubRef.collection('bookings').doc(m.bookingId));
     const reqSnaps = reqIds.length ? await tx.getAll(...reqIds.map((id) => clubRef.collection('matchRequests').doc(id))) : [];
 
     const slots = m.slots.map((s) => (opts.declinedUid && s.uid === opts.declinedUid ? { ...s, status: 'declined' as const } : s));
+    if (bookingSnap.exists) {
+      await cancelarReservaConCandadoEnTx(tx, {
+        club: { ...(clubSnap.data() as Club), id: clubId },
+        booking: { ...(bookingSnap.data() as Booking), id: m.bookingId },
+      });
+    }
     tx.update(matchRef, { status: 'cancelled', slots, updatedAt: now() });
-    tx.update(clubRef.collection('bookings').doc(m.bookingId), { status: 'cancelled', updatedAt: now() });
 
     for (const rs of reqSnaps) {
       if (!rs.exists) continue;

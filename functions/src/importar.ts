@@ -9,6 +9,7 @@ import type { ClubClient } from '../../src/types/clientes';
 import { addDaysISO, calculateSlotPrice, getDayOfWeekFromISO, getTodayISO } from '../../src/lib/padelUtils';
 import { matchCourt, planImport, type ImportRow } from '../../src/lib/importarClientes';
 import { db, makeId, now } from './admin';
+import { reservarConCandado } from './reservas';
 
 export const MAX_ROWS = 3000;
 /** 26 semanas (el máximo de un turno fijo; decisión D4 del 17/11/2026, antes 12). */
@@ -175,11 +176,17 @@ export async function importClients(p: {
         holdExpiresAt: '',
         fixedId,
       } as unknown as Booking;
-      taken.push(b);
-      ids.push(id);
-      batch.set(clubRef.collection('bookings').doc(id), { ...b, createdAt: now(), updatedAt: now() });
-      ops++;
-      await flush();
+      try {
+        await reservarConCandado({ club, booking: b as Booking & Record<string, unknown>, by: 'counter' });
+        taken.push(b);
+        ids.push(id);
+      } catch (err) {
+        if (err instanceof HttpsError && err.code === 'already-exists') {
+          weeksSkipped++;
+          continue;
+        }
+        throw err;
+      }
     }
     const fx: FixedBooking = {
       id: fixedId,
