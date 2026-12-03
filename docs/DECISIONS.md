@@ -23,10 +23,12 @@ independiente de demostración", y "mantener Los Jacarandás intacto".
 Recomendación: sí, con cambios aditivos (perfil nuevo + reenvío firmado + `/wa/enviar`), probados sin romper las
 otras demos y publicados con tu frase. Alternativa: dejar WhatsApp para después de la demo con app y push.
 
-### D-07 · 03/12/2026 · ESPERA a Ber
+### D-07 · 03/12/2026 · CONFIRMADA por Ber (tarjeta, 03/12): sacarla del menú ya
 **El perfil "canchas" que hoy contesta con una IA y clubes inventados.** Recomendación: reemplazarlo por el real
 (Club Rambla Pádel, reservas de verdad) cuando esté T-29; hasta entonces sacarlo del menú para que nadie vea una demo
 simulada de Armá Partido. Alternativa: dejarlo como está.
+Estado: cambio preparado en la Mac (`CorreoMalackath/app/_pruebas/sin-canchas/demo.js`, perfil `canchas` con
+`oculto: true`; quien estaba en esa demo vuelve al menú). Sin publicar: espera la frase de Ber en el hilo.
 
 ### D-08 · 03/12/2026 · recomendada por defecto
 **Avisos por WhatsApp fuera de las 24 h (plantillas pagas de Meta): no por ahora.** En la demo Ber escribe primero
