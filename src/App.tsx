@@ -24,6 +24,7 @@ import {
   saveUserFcmToken,
   seedPilotDataIfNeeded,
   subscribeClubData,
+  subscribeMyMembership,
   subscribeClubs,
   subscribePlayerMatchResults,
   subscribeUserFcmTokens,
@@ -66,7 +67,7 @@ import { CantinaView } from './components/cantina/CantinaView';
 import { TopBar, type ActiveTab } from './components/TopBar';
 import { TournamentsView } from './components/TournamentsView';
 import { PAGE_CONTAINER } from './lib/layout';
-import { clubAppKey, currentClubSlug, shortClubName } from './lib/appDelClub';
+import { clubAppKey, currentAppKey, currentClubSlug, shortClubName } from './lib/appDelClub';
 import { aplicarMarcaDelClub, clubConMarca, conTextosDeMarca, marcaClub } from './lib/marcaClub';
 
 const PLATFORM_OWNER_EMAILS = (import.meta.env.VITE_PLATFORM_OWNER_EMAILS || '')
@@ -124,7 +125,8 @@ export default function App() {
     try {
       const landing = sessionStorage.getItem(DEMO_LANDING_KEY) as ActiveTab | null;
       sessionStorage.removeItem(DEMO_LANDING_KEY);
-      if (landing && VALID_TABS.includes(landing)) setActiveTab(landing);
+      // Con una pantalla pedida en la dirección (por ejemplo la app del club, /?tab=staff) manda la dirección.
+      if (landing && VALID_TABS.includes(landing) && initialDeepLink.tab === 'home') setActiveTab(landing);
     } catch {
       /* sin sessionStorage queda en Inicio */
     }
@@ -206,6 +208,8 @@ export default function App() {
   }, []);
 
   const appClubSlug = useMemo(() => currentClubSlug(), []);
+  // Instalación de esta dirección (T-14): igual al club salvo en club-demo, que es "Armá Partido Club" (Mostrador).
+  const appInstallKey = useMemo(() => currentAppKey() || appClubSlug, [appClubSlug]);
 
   // Subscribe to active clubs once authenticated
   useEffect(() => {
@@ -300,9 +304,9 @@ export default function App() {
     if (marcaClub()) return; // con marca completa el título y el ícono ya los puso marcaClub.ts
     if (!appClubSlug || !activeClub || clubAppKey(activeClub) !== appClubSlug) return;
     let alive = true;
-    const apply = (short: string) => {
+    const apply = (short: string, appName?: string) => {
       if (!alive) return;
-      document.title = activeClub.name;
+      document.title = appName || activeClub.name;
       let meta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
       if (!meta) {
         meta = document.createElement('meta');
@@ -311,14 +315,14 @@ export default function App() {
       }
       meta.setAttribute('content', short);
     };
-    fetch(`/clubes/${appClubSlug}/manifest.webmanifest`)
+    fetch(`/clubes/${appInstallKey}/manifest.webmanifest`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((m) => apply((m && m.short_name) || shortClubName(activeClub.name)))
+      .then((m) => apply((m && m.short_name) || shortClubName(activeClub.name), appInstallKey !== appClubSlug ? m?.name : undefined))
       .catch(() => apply(shortClubName(activeClub.name)));
     return () => {
       alive = false;
     };
-  }, [appClubSlug, activeClub]);
+  }, [appClubSlug, appInstallKey, activeClub]);
 
   // Load discoverable players across all active clubs for Amigos search & availability
   useEffect(() => {
@@ -412,9 +416,18 @@ export default function App() {
     };
   }, [authUser, activeClub, isPlatformOwner]);
 
+  // Membresía propia leída aparte: la lista de arriba solo trae las visibles y el encargado que no juega no está (T-14).
+  const [myMembership, setMyMembership] = useState<{ clubId: string; m: ClubMembership | null } | null>(null);
+  useEffect(() => {
+    if (!authUser || !activeClub) return;
+    const clubId = activeClub.id;
+    return subscribeMyMembership(clubId, authUser.uid, (m) => setMyMembership({ clubId, m }));
+  }, [authUser, activeClub?.id]);
+  const myMembershipReady = !!activeClub && myMembership?.clubId === activeClub.id;
+
   const currentMembership = useMemo(
-    () => memberships.find((m) => m.uid === authUser?.uid),
-    [memberships, authUser]
+    () => memberships.find((m) => m.uid === authUser?.uid) || (myMembershipReady ? myMembership?.m ?? undefined : undefined),
+    [memberships, authUser, myMembership, myMembershipReady]
   );
 
   // Registro: si al terminar no pudo sumarse al club (mail sin confirmar), lo reintenta al volver a entrar.
@@ -458,6 +471,20 @@ export default function App() {
 
   // Cantina (clubes grandes): la persona de cantina y el dueño, que puede ver lo que ve ella.
   const canAccessCantina = canAccessAdmin || currentMembership?.role === 'cantina';
+
+  // Entrar por un link o por la app instalada con ?tab=staff (T-14) no da permisos: si la cuenta no tiene ese rol,
+  // vuelve a Inicio en vez de quedar en una pantalla vacía. Espera a que carguen las membresías del club.
+  useEffect(() => {
+    if (!authUser || !activeClub || !myMembershipReady) return;
+    const allowed: Partial<Record<ActiveTab, boolean>> = {
+      staff: canAccessStaff,
+      admin: canAccessAdmin,
+      control: canAccessControl,
+      cantina: canAccessCantina,
+      platform: isPlatformOwner,
+    };
+    if (allowed[activeTab] === false) setActiveTab('home');
+  }, [authUser, activeClub, myMembershipReady, activeTab, canAccessStaff, canAccessAdmin, canAccessControl, canAccessCantina, isPlatformOwner]);
 
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.read && n.recipientUid === authUser?.uid).length,
