@@ -13,6 +13,111 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-03 07:55 (UY) · Claude Code · rama `claude/project-thread-h1t59i` · PR (ver abajo, hacia `demo/integracion`, sin fusionar)
+
+**Hecho:** T-15 como **propuesta sin publicar** (pedido de Ber del 03/12). Revisión de las reglas publicadas en
+`armapartido-demo` (copia en `docs/reglas-demo-rambla/firestore.demo.HOY.rules`): cualquier cuenta con sesión lee y
+escribe todo. Propuesta en `docs/reglas-demo-rambla/firestore.demo.rules`, generada con `generar.py` desde
+`firestore.rules` + capa DEMO: cuentas de entrada cuentan como mail confirmado; **Los Jacarandás y Club del Parque de
+solo lectura para todos** (decisión de Ber 03/12, tarjeta "Solo para mirar"); plataforma sin mail fijo (solo
+`admins/{uid}`; la cuenta Equipo de la demo solo lista); `isDemo`/`agent` aceptados en el club y no editables; roles
+sin llamadas anidadas; el jugador solo anota su parte `match_share` por Mercado Pago de prueba. Storage: sin cambios
+(ya era seguro). Detalle y pendientes en [reglas-demo-rambla/LEEME.md](reglas-demo-rambla/LEEME.md).
+`firestore.rules`, `storage.rules` y Firebase **no se tocaron**.
+
+**Pruebas:**
+- `bash scripts/reglas/demo-rambla.sh docs/reglas-demo-rambla/resultado-pruebas.md` (emuladores, proyecto
+  `demo-armapartido`, puertos 8181/9151/9198/4410/4510, mundo real de la demo) → salida 0:
+
+```
+Mundo de demo: 2963 documentos (Los Jacarandás, Club del Parque y Club Rambla Pádel)
+FIRESTORE · rol · club · acción → hoy | propuesta (esperado)
+OK   1. Sin sesión · Rambla · Leer el club → hoy no | propuesta no
+OK   2. Sin sesión · Jacarandás · Leer las reservas → hoy no | propuesta no
+OK   3. Sin sesión · Jacarandás · Borrar una cancha → hoy no | propuesta no
+OK   4. Cuenta nueva sin confirmar · Su cuenta · Crear su perfil → hoy SÍ | propuesta SÍ
+OK   5. Cuenta nueva sin confirmar · Rambla · Sumarse como jugador (sin mail confirmado) → hoy SÍ | propuesta no
+OK   6. Cuenta nueva confirmada · Rambla · Leer el club y sus reservas → hoy SÍ | propuesta SÍ
+OK   7. Cuenta nueva confirmada · Rambla · Sumarse como jugador → hoy SÍ | propuesta SÍ
+OK   8. Cuenta nueva confirmada · Rambla · Sumarse como administrador → hoy SÍ | propuesta no
+OK   9. Cuenta nueva confirmada · Jacarandás · Sumarse como jugador → hoy SÍ | propuesta no
+OK  10. Cuenta nueva confirmada · Otra persona · Leer el perfil de Martín → hoy SÍ | propuesta no
+OK  11. Cuenta nueva confirmada · Plataforma · Darse permisos de plataforma (admins) → hoy SÍ | propuesta no
+OK  12. Jugador (Martín) · Su cuenta · Leer y cambiar su nombre → hoy SÍ | propuesta SÍ
+OK  13. Jugador (Martín) · Rambla · Ver las reservas del club → hoy SÍ | propuesta SÍ
+OK  14. Jugador (Martín) · Rambla · Pedir partido (pedido propio) → hoy SÍ | propuesta SÍ
+OK  15. Jugador (Martín) · Rambla · Reservar directo sin pasar por el servidor → hoy SÍ | propuesta no
+OK  16. Jugador (Martín) · Rambla · Ver Decisiones de la IA → hoy SÍ | propuesta no
+OK  17. Jugador (Martín) · Rambla · Escribir una invitación de Falta uno → hoy SÍ | propuesta no
+OK  18. Jugador (Martín) · Rambla · Pagar su parte del partido (Mercado Pago de prueba) → hoy SÍ | propuesta SÍ
+OK  19. Jugador (Martín) · Rambla · Anotarse un turno entero como pagado en efectivo → hoy SÍ | propuesta no
+OK  20. Jugador (Martín) · Jacarandás · Ver sus reservas → hoy SÍ | propuesta SÍ
+OK  21. Jugador (Martín) · Jacarandás · Cancelar su reserva → hoy SÍ | propuesta no
+OK  22. Jugador (Martín) · Jacarandás · Pedir partido → hoy SÍ | propuesta no
+OK  23. Encargado (Diego) · Rambla · Cargar una reserva del mostrador → hoy SÍ | propuesta SÍ
+OK  24. Encargado (Diego) · Rambla · Marcar una reserva como pagada → hoy SÍ | propuesta SÍ
+OK  25. Encargado (Diego) · Rambla · Ver el centro de control (indicadores) → hoy SÍ | propuesta SÍ
+OK  26. Encargado (Diego) · Rambla · Cambiar precios del club → hoy SÍ | propuesta no
+OK  27. Encargado (Diego) · Rambla · Inventar indicadores → hoy SÍ | propuesta no
+OK  28. Encargado (Diego) · Jacarandás · Cargar una reserva → hoy SÍ | propuesta no
+OK  29. Cantina (Romina) · Jacarandás · Ver los productos → hoy SÍ | propuesta SÍ
+OK  30. Cantina (Romina) · Jacarandás · Cobrar una venta de cantina → hoy SÍ | propuesta no
+OK  31. Cantina (Romina) · Jacarandás · Descontar stock → hoy SÍ | propuesta no
+OK  32. Cantina (Romina) · Rambla · Cobrar (no es del club Rambla) → hoy SÍ | propuesta no
+OK  33. Dueña (Sofía) · Rambla · Cambiar el precio base → hoy SÍ | propuesta SÍ
+OK  34. Dueña (Sofía) · Rambla · Apagar una cancha → hoy SÍ | propuesta SÍ
+OK  35. Dueña (Sofía) · Rambla · Ver Decisiones de la IA → hoy SÍ | propuesta SÍ
+OK  36. Dueña (Sofía) · Rambla · Sacarle la marca de demo (isDemo) → hoy SÍ | propuesta no
+OK  37. Dueña (Sofía) · Rambla · Escribir Decisiones de la IA → hoy SÍ | propuesta no
+OK  38. Dueña (Sofía) · Jacarandás · Ver el club → hoy SÍ | propuesta SÍ
+OK  39. Dueña (Sofía) · Jacarandás · Cambiar el precio base → hoy SÍ | propuesta no
+OK  40. Dueña (Sofía) · Jacarandás · Bloquear a un jugador → hoy SÍ | propuesta no
+OK  41. Dueña (Sofía) · Jacarandás · Activarle la marca de demo (isDemo) para que el agente lo use → hoy SÍ | propuesta no
+OK  42. Dueña (Sofía) · Club del Parque · Apagar una cancha → hoy SÍ | propuesta no
+OK  43. Plataforma (Equipo) · Todos · Listar los clubes → hoy SÍ | propuesta SÍ
+OK  44. Plataforma (Equipo) · Rambla · Cambiar el precio base → hoy SÍ | propuesta no
+OK  45. Plataforma (Equipo) · Jacarandás · Cambiar el precio base → hoy SÍ | propuesta no
+OK  46. Plataforma (Equipo) · Otra persona · Leer el perfil de Martín → hoy SÍ | propuesta no
+OK  47. Jugador (Martín) · Jacarandás · Borrar una cancha → hoy SÍ | propuesta no
+OK  48. Cuenta nueva sin confirmar · Jacarandás · Borrar el club entero → hoy SÍ | propuesta no
+OK  49. Cuenta nueva sin confirmar · Club del Parque · Borrar el club entero → hoy SÍ | propuesta no
+STORAGE · rol · acción → propuesta (esperado)
+OK  S1. Sin sesión · Ver el logo de Los Jacarandás (sale en la entrada) → SÍ
+OK  S2. Sin sesión · Ver la foto de perfil de Martín → no
+OK  S3. Jugador (Martín) · Subir su foto (webp chica) → SÍ
+OK  S4. Jugador (Martín) · Subir una foto de más de 300 KB → no
+OK  S5. Jugador (Martín) · Cambiar la foto de otro → no
+OK  S6. Cuenta nueva confirmada · Subir cualquier archivo fuera de avatars → no
+OK  S7. Dueña (Sofía) · Cambiar el logo de Los Jacarandás directo → no
+OK  S8. Dueña (Sofía) · Subir el logo de Rambla directo (va por el servidor) → no
+OK  S9. Plataforma (Equipo) · Borrar el logo de Los Jacarandás → no
+Propuesta: 58 de 58 bien. Hoy en la demo publicada: 29 de 32 cosas que deberían estar prohibidas están PERMITIDAS.
+```
+
+- Regresión de la propuesta con las pruebas de reglas que ya existían (mismas pruebas, archivo propuesto):
+  `clientes.rules-test.mjs` 40 de 40 · `pareja.rules-test.mjs` 7 de 7 · `registro.rules-test.mjs` 14 de 14 ·
+  `sumarse.rules-test.mjs` 11 de 11. (Antes de arreglar el cobro del jugador daba clientes 38 de 40: ver hallazgo 2.)
+- Mismas pruebas con `firestore.rules` del repo: 40/40, 7/7, 14/14, 11/11.
+- `firestore.rules` del repo con la dueña con mail confirmado guardando el precio de Rambla → niega:
+  `Unable to evaluate the expression as the maximum of 1000 expressions to evaluate has been reached. for 'update' @ L631`.
+- `npm run lint`: ningún error en los archivos nuevos (los 91 errores que salen son de `functions/` sin
+  `node_modules` en esta máquina).
+
+**Contratos que cambiaron:** ninguno (no cambian tipos, colecciones ni callables).
+
+**Quedó a medias / riesgos:** (1) aplicar la propuesta rompe el rearmado automático y el botón "Reiniciar demo" de
+Los Jacarandás, que hoy corren en el celular → T-15b (pasarlo al servidor) antes de publicar. (2) Hallazgos en
+`firestore.rules` del repo: límite de 1000 expresiones en roles anidados (la dueña no guarda cambios de Rambla) y la
+rama de cobros "a nombre propio" que deja anotarse canchas pagadas (las pruebas 25 y 26 de clientes pasaban solo por
+el límite) → T-15c. (3) No se recorrieron todas las pantallas contra la propuesta: falta `verify-demo-ia.cjs` y
+`verify-roles.cjs` con estas reglas en emuladores (de 8 a 20 h UY; coordinar con el hilo de T-14, que usa los
+emuladores de la Mac en ese horario).
+
+**Siguiente para el otro agente:** Codex: revisar la capa DEMO y los hallazgos; T-15b si lo toma. Claude Code: T-15c
+y correr las verificaciones de pantallas contra la propuesta; publicar solo con la orden escrita de Ber en este hilo.
+
+---
+
 ## 2026-12-03 05:00 (UY) · Claude Code · rama `demo/integracion` · sin PR (commits directos a la integración)
 
 Codex llegó al límite; Claude Code tomó sus tareas P0/P1 de la demo (pedido de Ber del 03/12). Resumen del estado en
