@@ -13,6 +13,199 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-03 17:30 (UY) · Claude Code · rama `claude/project-thread-lkrs28` · PR #12 (preparado para integrar, sin unir)
+
+**Integración:** se unió `claude/project-thread-sy55bm` (PR #13, que trae #8, #9 y #6). Conflictos resueltos:
+`src/App.tsx` (se descartó la lectura propia `ownMembership` de este PR y queda la de #8, más completa: atada a club y
+cuenta, se limpia al cambiar de sesión y bloquea la gestión hasta saber el rol; + la regla de plataforma de #13) y
+`docs/HANDOFF.md` (todas las entradas, por fecha). Este PR queda con `scripts/verify-sync-rambla.cjs` y su HANDOFF.
+Necesita: #6, #9, #8 y #13 antes.
+**Pruebas:** `node scripts/verify-sync-rambla.cjs http://127.0.0.1:5173 <carpeta>` sobre el resultado combinado
+(emuladores, demo sembrada y Rambla base recargada a la hora actual) → **37 OK, 0 fallas**. Salida en project files
+`informes/integracion-2026-12-03/pr12-sync/`.
+**Contratos que cambiaron:** ninguno.
+
+## 2026-12-03 17:05 (UY) · Claude Code · rama `claude/T-14-instalaciones` · PR #8 (preparado para integrar, sin unir)
+
+**Integración:** se unió (merge, sin rebase) `claude/project-thread-rnsn6s` (PR #9, que ya trae el PR #6). Conflicto
+resuelto: `docs/HANDOFF.md` (se quedan todas las entradas, por fecha). Necesita: #6 y #9 antes.
+
+**Revisión de la segunda pasada de borrado en `loadScenario` (`functions/src/demo.ts`, zona de Codex, pedido de Ber):**
+- Por qué existe: en el ensayo, un "Me sumo" virtual de la corrida anterior que estaba en vuelo dejó, mientras se
+  escribía el mundo nuevo, una reserva retenida huérfana con Martín (Cancha 2 21:30). La primera pasada no la ve
+  porque lista el club ANTES de escribir; después Martín figuraba ocupado y WhatsApp contestaba "Ya tenés un partido".
+- Problema encontrado al revisarla: tal como estaba, la segunda pasada borraba TODO lo que no fuera del mundo nuevo,
+  también lo que otro proceso (reloj, latido de virtuales) creara sobre la carga nueva entre la escritura y esa lista.
+  Comprobado: sin el tope, AG12 falla con "se borró un documento creado después de la carga nueva".
+- Arreglo: guarda la hora de Firestore en que terminó de escribirse el mundo nuevo (`writeTime` del último lote) y la
+  segunda pasada borra solo documentos que no son del mundo nuevo Y fueron creados antes de esa hora. Lo del mundo
+  nuevo nunca se borra (`keep`). `_pruebas` solo lo usa el arnés; la callable pasa campos fijos.
+- Prueba nueva AG12 en `functions/test/agente.emulator.mjs`: una reserva creada antes del último lote (huérfana) se
+  borra; una creada después de escribir se queda; canchas, membresías, reservas, clientes, turnos fijos y resultados
+  quedan iguales que con la misma carga en AG10. Resultado `node functions/test/agente.emulator.mjs` → **12 OK, 0
+  fallas**. Sin la segunda pasada AG12 falla ("quedó la reserva huérfana"); sin el tope de hora también ("se borró un
+  documento creado después").
+- Límite que queda: un proceso viejo que MODIFIQUE (no cree) un documento del mundo nuevo durante la carga no se
+  deshace; no se vio en los ensayos.
+
+**Pruebas:** `npm run check` (con test-caja incluida) en la entrada del conjunto.
+**Contratos que cambiaron:** ninguno (parámetro interno opcional de `loadScenario`).
+
+## 2026-12-03 16:40 (UY) · Claude Code · rama `claude/project-thread-sy55bm` · PR #13 (corrección pedida por Ber, sin unir)
+
+**Corrección implementada:**
+- `App.tsx`: se sacó la excepción `DEMO_MODE && email.endsWith('@demo.armapartido.com')`. Plataforma se decide con
+  `esPlataformaCliente` (`src/lib/plataforma.ts`), la misma regla que `esPlataforma` del servidor: `admins/{uid}`, o
+  mail de `VITE_PLATFORM_OWNER_EMAILS` CONFIRMADO (nunca el de Equipo), o en DEMO_MODE la cuenta Equipo solo si su uid
+  es `demo/meta.uids.plataforma`. Lee `admins/{uid}` y, solo para Equipo, `demo/meta` (`plataformaService.ts`); si
+  falla una lectura cuenta como "no"; el resultado queda atado al uid de la sesión.
+- `firestore.rules`: `match /demo/{docId}` en la raíz: `get` de `meta` con sesión; `list` y escritura cerradas.
+
+**Pruebas locales (nube de Claude, emuladores `demo-armapartido`, demo sembrada + Rambla base):**
+- `npx tsx scripts/test-plataforma.ts` → **12/12** (PL1 Equipo sembrado sí · PL2/PL3 mail de Equipo con otro uid no,
+  aunque figure confirmado · PL4 fuera de la demo no · PL5 sin demo/meta no · PL6 dueño confirmado sí · PL7 sin
+  confirmar no · PL9 `admins` sí · PL10/PL11 cuentas sin permiso no).
+- Reglas `accesos.rules-test.mjs` → **44 de 44** (32 + F1–F12: un jugador o una cuenta nueva no crea `admins/{uid}`, no
+  cambia ni reemplaza `demo/meta`, no borra marcadores ajenos; controles: con sesión se lee `demo/meta`, el admin lee
+  su marcador y crea otro).
+- Servidor `verify-accesos-servidor.mjs` → **43 OK, 0 fallas** (antes 34): dueño con mail confirmado → permitido;
+  Equipo sembrado → permitido; Equipo con `demo/meta` apuntando a otro uid → rechazado en `demoLatido` y
+  `agenteRevisar`; Lucía sin permiso → rechazada, con `admins/{uid}` → permitida, al quitarlo → rechazada.
+- Pantallas `verify-accesos.cjs` sección D → **D1–D4 OK**: Equipo sembrado ve Plataforma; con otro uid en demo/meta
+  no; jugadora sin permiso no; con `admins/{uid}` sí. Las secciones A–C fallan en esta rama sola porque dependen de las
+  protecciones de sesión del PR #8: se corren de nuevo sobre el conjunto (ver la entrada de integración).
+- Riesgo `riesgo-reglas-abiertas.rules-test.mjs` (reglas abiertas como las publicadas, en emulador) → **2 de 2 pasos
+  del ataque funcionan**: un jugador crea su `admins/{uid}` y cambia `demo/meta.uids.plataforma`.
+- Salidas: project files `informes/accesos-2026-12-03/pr13-correccion/`.
+
+**Riesgo que CONTINÚA en el entorno publicado (no se tocó nada publicado):** `armapartido-demo` tiene reglas
+abiertas: cualquiera con sesión puede escribir `admins/{uid}` o `demo/meta` y así ser "plataforma" para el servidor y
+para la app. El PR #13 solo NO lo resuelve; hace falta publicar reglas que cierren esas dos fuentes (PR #11) y mover
+las escrituras de `demo/meta` del celular al servidor, todo con orden de Ber. Además las funciones viejas publicadas
+siguen aceptando el mail de plataforma sin confirmar hasta que se publiquen las de este PR.
+
+**Contratos que cambiaron:** T-D17 (ampliada), API_CONTRACTS 2.5 (nota de fuentes de autorización). Regla nueva de
+lectura de `demo/meta`.
+**Siguiente:** integrar después del PR #8 (conservar sus protecciones de sesión en `App.tsx`).
+
+## 2026-12-03 08:40 (UY) · Claude Code · rama `claude/project-thread-sy55bm` · PR a `demo/integracion` (sin unir)
+
+Pedido de Ber del 03/12 07:31: auditar en emuladores los accesos de la app del jugador y "Armá Partido Club" para
+dueña, encargado y jugador. Sin publicar, sin tocar reglas publicadas, Firebase real, Cloudflare, WhatsApp ni `main`.
+
+**Dónde se probó:** nube de Claude, emuladores `demo-armapartido` (auth, firestore, functions, storage) con la demo
+sembrada y el escenario base de Rambla. Pantallas sobre `claude/T-14-instalaciones` (PR #8, que ya ata la membresía
+a club y cuenta); el arreglo, sobre `demo/integracion`. Reglas: `firestore.rules` del repositorio (no las de la demo
+publicada, que son abiertas y las trabaja otro hilo).
+
+**Resultados:**
+- Pantallas, `node scripts/verify-accesos.cjs http://127.0.0.1:5173 <carpeta>` → **22 OK, 0 fallas**. Dueña en Admin
+  y en Centro de control (rambla y club-demo) → cerrar sesión → jugador en la misma pestaña: nunca aparece gestión
+  (mirando cada 120 ms), queda en Inicio, el menú del jugador no ofrece Mostrador/Cantina/Admin/Plataforma/Centro de
+  control, y "Atrás" o recargar con `?tab=` y la sesión guardada tampoco. Encargado con `?tab=admin|control|platform|
+  cantina` y cantina con cualquier `?tab=` (no tiene rol en Rambla): no entran; menú del encargado = solo Mostrador.
+  Celular 390 px: app del club, dueña → jugador, sin gestión. PR #8 `verify-instalaciones.cjs` → 23/23 (Mostrador).
+- Instalación y manifiesto: los dos manifiestos solo tienen id, nombres, íconos, colores, `start_url` y `scope`; nada
+  del código lee "instalada" o `display-mode` para decidir permisos (solo el botón Instalar). Abrir `/?tab=staff` como
+  jugador = Inicio (PR #8 y esta corrida).
+- Reglas, `cd scripts/reglas && npx -y firebase-tools@15 emulators:exec --only firestore "node accesos.rules-test.mjs
+  ../../firestore.rules"` → **32 de 32**: el jugador no se cambia el rol, no crea membresías ajenas ni de admin, no se
+  pone en `admins`, no toca el club ni lee agentDecisions/kpis/demoFeed/demo/recoveries/autoFillRuns, cobros ni
+  Clientes; el encargado no sube a nadie a admin; la cantina no se sube a staff; un mail de plataforma sin confirmar
+  no pasa ninguna regla.
+- Servidor, `node scripts/verify-accesos-servidor.mjs` → antes del arreglo **28 OK, 5 fallas**; después **34 OK,
+  0 fallas**. Jugador rechazado en 16 funciones de gestión (reserva de mostrador, hueco, categorías, turnos libres,
+  importar, pedidos, agente, demo*, marca*, mailPrueba); encargado rechazado en las de dueño/plataforma y aceptado
+  en `huecoVistaPrevia` (control).
+- `bash functions/test/run-all.sh` con el arreglo → salida 0 (150 OK, 0 fallas) · `npm run lint` 0 ·
+  `cd functions && npx tsc --noEmit` 0 · `npx vite build` 0.
+- Salidas y 30 capturas: project files `informes/accesos-2026-12-03/` (A-* cambio de sesión, B-* encargado/cantina,
+  C-* celular, D-impostor-antes/después Plataforma).
+
+**Defecto encontrado y arreglado (este PR):** una cuenta NUEVA con el mail de la plataforma sin confirmar era
+"plataforma". En el servidor, `esPlataforma` no pedía el mail confirmado en `armapartido-demo` ni en emuladores (y
+`mailPrueba` no lo pedía en ningún proyecto): pasaban `marcaPaquete`, `agenteRevisar`, `demoLatido` y `mailPrueba`,
+y por `requireClubAdminOrPlatform` también `demoEscenarioCargar`, `demoEjecutar`, `demoWhatsapp`, etc. En la app,
+Plataforma se mostraba entera (captura D-impostor-antes). La demo publicada deja crear cuentas con cualquier mail y
+ya tiene publicadas esas funciones (HANDOFF de las 07:15): **riesgo real en la demo publicada**, no verificado allí
+(no se tocó Firebase real). Arreglo: `esPlataforma` = `admins/{uid}`, o `bernardo@awalabs.com` con mail confirmado,
+o en la demo `plataforma@demo.armapartido.com` solo si es el uid de `demo/meta.uids.plataforma`; `mailPrueba` usa
+`esPlataforma`; la app exige mail confirmado (o cuenta `@demo.armapartido.com` en DEMO_MODE). T-D17 en DECISIONS,
+nota en API_CONTRACTS 2.5. Toca `functions/src/index.ts` (zona de Codex): solo `mailPrueba`, 5 líneas.
+
+**Observaciones sin arreglar (para el hilo de reglas o para Ber):**
+1. Cualquier cuenta con mail confirmado crea un club propio y queda de dueña, y puede crearlo ya con `paquete:
+   'completo'` y `marca` (saltea la revisión de marcas). Las reglas de update sí lo impiden; falta en create.
+2. `memberships` get: cualquiera con sesión lee la membresía de otro aunque no sea visible (ve el rol del encargado).
+3. Un admin del club puede nombrar admin a otro (por diseño, para confirmar con Ber cuando haya alta de clubes real).
+4. Firestore en memoria: después de cerrar sesión no se limpia la caché local (sin persistencia en disco; las reglas
+   igual rigen para lo nuevo). Bajo riesgo; `terminate` + `clearIndexedDbPersistence` si algún día se activa caché en disco.
+
+**Contratos que cambiaron:** quién es "plataforma" (T-D17). Ninguna colección ni callable nueva.
+**Quedó a medias / riesgos:** publicar el arreglo en la demo necesita orden de Ber (funciones). Hasta entonces, el
+riesgo de arriba sigue en `armapartido-demo` si nadie tiene ya una cuenta con `bernardo@awalabs.com` allí.
+**Siguiente para el otro agente:** Codex: revisar el cambio de `mailPrueba`. Hilo de reglas: observación 1.
+
+## 2026-12-03 08:30 (UY) · Claude Code · rama `claude/T-14-instalaciones` · PR #8 a `demo/integracion` (sin unir)
+
+Ensayo local de la demo pedido por Ber (03/12 07:22 y 07:24): solo emuladores `demo-armapartido`, entre 8 y 20 h UY,
+dos corridas de `verify-demo-ia.cjs` desde una base recién cargada, reiniciando el escenario entre corridas. **No
+prueba push real, instalación en iPhone, WhatsApp conectado ni la demo publicada** (el "iPhone" es una ventana de
+390 px; WhatsApp es el probador del centro de control).
+
+**Intento en la Mac sobre `demo/integracion` (8718892), carpeta `demo-build` — FALLÓ, ensayo no aprobado:**
+- 08:03:38: `Cannot find module 'playwright'` (no está en el repo). Sin instalar nada, se usó el de
+  `~/Projects/armapartido/demo-verificacion` con `NODE_PATH`.
+- Corrida 1, 08:04:36–08:05:21 → **FALLA en la preparación** (`verify-demo-ia.cjs:61`, espera
+  `[data-testid=centro-de-control]`, timeout 30 s): con la base recién sembrada `clubs/rambla_padel` no existe
+  (`seed-demo.ts` solo trae Los Jacarandás y Club del Parque); la dueña cae en Los Jacarandás y el centro de control
+  no aparece. Corrida 2 no se hizo. Evidencia en la Mac: `~/Projects/armapartido/ensayo-demo-2026-12-03/_corrida-1-fallida`
+  y `handoff-corrida-fallida.diff`.
+
+**Arreglos (commit a3c27bd):**
+- `verify-demo-ia.cjs`: en emuladores, si Rambla no existe lo crea con `demoEscenarioCargar` entrando como la dueña;
+  espera a que termine esa carga (antes podía confundirse con el "Escenario cargado" anterior); abre el "Ver por qué"
+  de la Cancha 3; reconoce "Tu(s) próximo(s) partido(s)"; guarda `falla-*.png` de las dos pantallas si un paso falla.
+- `functions/src/demo.ts` `loadScenario`: segunda pasada de borrado. En la nube, la 2da corrida seguida fallaba en el
+  paso 1 ("Ya tenés un partido a esa hora"): un Me sumo virtual en vuelo de la corrida anterior dejaba una reserva
+  retenida huérfana con Martín en Cancha 2 21:30.
+- Nube: `bash functions/test/run-all.sh` con emuladores → salida 0 (WhatsApp 15/15); dos corridas seguidas 10/10.
+
+**Ensayo en la Mac con el arreglo (copia aparte `~/Projects/armapartido/ensayo-pr8` en a3c27bd, dependencias enlazadas
+a las de demo-build, base de cero con `seed-demo.ts`, 1432 documentos):**
+
+Corrida 1 — 08:24:09 a 08:25:30 UY, salida 0 → **10/10 OK**
+```
+Rambla no existe en esta base: lo creo con demoEscenarioCargar (escenario base) en los emuladores.
+Rambla creado: 1541 documentos.
+OK    8. La IA detecta la cancha vacía y abre la búsqueda (decisión con explicación)
+OK    2. La IA revisa horarios y elige jugadores compatibles (candidatos en orden, excluidos con motivo)
+OK    3. La IA manda las invitaciones (1ra tanda) y le llega a Martín en el iPhone
+OK    4. Martín confirma con "Me sumo" (gana el lugar de verdad)
+OK    5. Se completa con jugadores virtuales y la cancha queda reservada (candado contra duplicados)
+OK    6. El calendario del club se actualiza (Mostrador muestra la Cancha 3 reservada)
+OK    7. Un jugador cancela y la IA busca suplente
+OK    1. El jugador pide partido por WhatsApp (probador) y la IA arma la Cancha 2 a las 21:30
+OK    9. La dueña supervisa la IA: Decisiones de la IA y Panel en vivo en el Admin
+OK    10. Martín ve sus partidos en el iPhone (el de la Cancha 3 y el pedido por WhatsApp)
+```
+`check-demo-datos.mjs`: 808 reservas vivas, 0 canchas que se pisan, 0 jugadores en dos reservas que se pisan;
+indicadores: ocupación 91 %, 1 partido generado, 33 avisos, 6 se sumaron, llenado 100 %, mediana 38 s, 4 decisiones.
+
+Corrida 2 — 08:25:40 a 08:26:47 UY, salida 0, el script recargó el escenario base al empezar → **10/10 OK** (mismos 10
+pasos). `check-demo-datos.mjs`: 808 reservas vivas, 0 y 0 cruces; mismos indicadores salvo mediana 44 s.
+
+Capturas (las 10 de cada corrida, sin `falla-*.png`): Mac `~/Projects/armapartido/ensayo-demo-2026-12-03/ensayo-1` y
+`ensayo-2`; las de la nube en project files `informes/instalaciones-2026-12-03/ensayo-nube-4` y `-5`. La de
+"10-mis-partidos" de la Mac no mostraba los partidos (quedan más abajo): desde este commit se saca en página completa.
+
+`demo-build` quedó como al empezar salvo `dev-dist/sw.js` (Vite lo reescribe al arrancar). Nada publicado ni fusionado.
+
+**Pendiente:** OK de Ber a los íconos y al PR #8; para repetir el ensayo sin `NODE_PATH`, sumar Playwright al proyecto
+(decisión de dependencias); publicar con orden escrita (T-25); `test-caja` (T-00).
+
+---
+
 ## 2026-12-03 07:50 (UY) · Claude Code · rama `claude/project-thread-lkrs28` · PR hacia `demo/integracion` (sin fusionar)
 
 Pedido de Ber: verificar en emuladores locales que una reserva y una cancelación del jugador aparezcan en la
@@ -115,6 +308,146 @@ antes de reservar; no es una reserva.) Capturas 390 y 1440 px y la salida: proje
 
 **Siguiente para el otro agente:** Codex: revisar el punto de `isDiscoverable` del escenario. Claude Code: sumar
 `verify-sync-rambla.cjs` a la lista de pruebas de la demo; mirar el punto de la tarjeta de cancha con otro día.
+
+## 2026-12-03 07:30 (UY) · Claude Code · rama `claude/project-thread-rnsn6s` · PR hacia `demo/integracion`
+
+**Hecho:** T-04. `npm run check` (script nuevo en `package.json` que llama a `scripts/check.sh`, sin dependencias
+nuevas). Corre en orden, sigue aunque un paso falle y al final da un resumen; sale con 1 si algo falló:
+`git diff --check` (lo no confirmado y los commits desde `origin/demo/integracion`) · `npm run lint` ·
+`functions: npm run typecheck` · `functions: npm run build` · `npx vite build` · cada `scripts/test-*.ts` con
+`npx tsx` (`test-clientes.ts` escribe su planilla en una carpeta temporal que se borra). Una prueba pura nueva
+`scripts/test-*.ts` entra sola. Plantilla de PR en `.github/pull_request_template.md` con la checklist de AGENTS.md §5.
+Funciona con el bash 3.2 de la Mac.
+
+**Excluido, con motivo:** `scripts/test-caja.ts` (falla conocida T-00: busca `demo_rec_7`, el anulado es
+`demo_rec_9`). Está en la lista `EXCLUIDAS` de `scripts/check.sh` y el resumen lo muestra como `EXCL.`; al cerrar
+T-00 hay que sacarlo de esa lista. No están (a propósito): `cd functions && npm test` (emuladores, Java 21, puertos)
+y `scripts/verify-*.cjs` (navegador + demo o emuladores).
+
+**Pruebas:** `npm run check` en la nube → salida 0, 18 s:
+```
+OK     git diff --check (0 s)
+OK     lint de la app (tsc) (2 s)
+OK     tipos de las funciones (tsc) (5 s)
+OK     build de las funciones (esbuild) (0 s)
+OK     build de la app (vite) (4 s)
+EXCL.  scripts/test-caja.ts: falla conocida T-00: ...
+OK     prueba pura scripts/test-clientes.ts … test-sumarse.ts (9 de 9)
+Resultado: todo OK.
+```
+Control de que detecta fallas: con un espacio sobrante en un archivo → `FALLA git diff --check` y salida 1.
+`cd functions && npm test` no se corrió (no se tocó nada de funciones ni de la app).
+
+**Contratos que cambiaron:** ninguno. `package.json`: solo el script `check` (archivo compartido, AGENTS.md §4).
+
+**Quedó a medias / riesgos:** nada. Sin CI (R-08): GitHub Actions solo si Ber lo aprueba.
+
+**Siguiente para el otro agente:** Codex: al hacer T-00, sacar `test-caja.ts` de `EXCLUIDAS`. Ambos: pegar el
+resumen de `npm run check` en cada PR.
+
+## 2026-12-03 07:15 (UY) · Claude Code · rama `claude/T-14-instalaciones` · PR #8 a `demo/integracion` (sin unir)
+
+Pedido de Ber del 03/12 06:46 y 07:11 (plan de 3 horas, sin publicar ni fusionar). Reemplaza al PR #7 (cerrado sin unir).
+
+**Hecho:**
+- PR limpio: rama `claude/T-14-instalaciones` desde `origin/demo/integracion` (8718892) con solo el commit de T-14/T-33
+  (`95b643c`, cherry-pick `881192c`), más `6bc74e7` (membresía) y `62d4c74` (revisión de datos). No usa el PR #3.
+- Membresía propia (`App.tsx`): el estado guarda `clubId` y `uid`, se borra al cambiar cualquiera de los dos y solo
+  cuenta si coinciden; la lista de membresías solo cuenta si coincide club y cuenta. Mostrador, Admin, Control,
+  Cantina, Plataforma y la barra "Estás en la gestión del club" no se muestran hasta confirmar el rol de esta cuenta
+  en este club; sin rol vuelve a Inicio. Antes, un jugador con `?tab=staff` veía esa barra unos 150 ms (sin datos).
+  Los permisos reales siguen en reglas y servidor (sin cambios).
+- `scripts/verify-instalaciones.cjs` suma íconos (192, 512, maskable, apple-touch: existen, son PNG y tienen la medida),
+  cambio de sesión dueña o encargado → cerrar sesión → jugador mirando la pantalla cada 150 ms, y jugador con cada
+  `?tab=` de gestión.
+- `scripts/check-demo-datos.mjs`: reservas que se pisan (por cancha y por jugador) e indicadores de Rambla en el emulador.
+
+**Pruebas (en la nube de Claude, emuladores `demo-armapartido`, escenario base de Rambla):**
+- `node scripts/verify-instalaciones.cjs http://127.0.0.1:5173 <carpeta>` → **23 OK, 0 fallas**, dos corridas seguidas.
+  Salida completa y capturas 390/1440 px: project files `informes/instalaciones-2026-12-03/`. **No prueba instalación
+  ni push en un iPhone real**: el "iPhone" es una ventana de 390 px con agente de Safari y los dominios se simulan.
+- `npm run lint` → 0 · `cd functions && npx tsc --noEmit` → 0 · `npm run build` (funciones) → 0 · `npx vite build` → 0 ·
+  `npx tsx scripts/test-demo-agente.ts` → 41 OK, 0 fallas · `npx tsx scripts/test-conversacion.ts` → 12/12 ·
+  `git diff --check origin/demo/integracion...HEAD` → sin errores.
+- `npx tsx scripts/test-caja.ts` → **falla** en "el anulado no cuenta" (`test-caja.ts:140`): es T-00 (busca `demo_rec_7`),
+  igual que antes de este trabajo; no se tocó.
+- `node ../../scripts/check-demo-datos.mjs` (desde `functions/test`) → 807 reservas vivas, 0 canchas con reservas que se
+  pisan, 0 jugadores en dos reservas que se pisan.
+
+**Publicación parcial de esta mañana (solo evidencia disponible, sin consultar nada externo nuevo):**
+- Autorización: Ber escribió en el hilo del trabajo, 03/12 06:13 UY: "OK, publicá la demo de Club Rambla Pádel en
+  rambla.armapartido.com y club-demo.armapartido.com y corré la prueba de los 10 escenarios".
+- Ejecución: Claude Code la arrancó en la Mac de Ber con Remote Control hacia las 06:15 y la frenó hacia las 06:22,
+  cuando llegó el pedido de Ber "Continuá … sin publicar nada".
+- Qué quedó publicado (revisión en solo lectura de la Mac a las 06:25): en Firebase `armapartido-demo` se CREARON
+  `agenteRevisar`, `demoAvisoPrueba`, `demoCancelar`, `demoConfigGuardar`, `demoEjecutar`, `demoEscenarioCargar`,
+  `demoForzarRespuesta`, `demoLatido` y `demoWhatsapp`, y se ACTUALIZARON las existentes (armadoBuscar, armadoReloj,
+  etc.) a `demo/integracion` 8718892, con `DEMO_ENV=1` en `demo-build/functions/.env` (modificado 06:16).
+  `whatsappCodigo` aparece publicada. Hubo intentos fallidos antes ("No function matches given --only filters" y un 403
+  de Compute Engine API). `waEntrada` no (no se exporta sin `WHATSAPP=1`).
+- Qué NO se publicó: Pages (rambla y demo siguen con `assets/index-C2QVrjGR.js`, último deploy hace una semana, 45ac840),
+  reglas e índices de Firestore (no hay evidencia de que se subieran), el club Rambla (no se cargó el escenario),
+  WhatsApp real, VAPID.
+- Decisión de Ber (06:28): dejar esas funciones como están. `demo-build` en la Mac quedó en `demo/integracion`.
+
+**Pendiente:** OK de Ber a los íconos; publicar con orden escrita (T-25); probar instalar en iPhone y Mac reales;
+T-00 (test-caja, Codex); desde las 08:00 el ensayo local de `verify-demo-ia.cjs` dos veces (resultado en la próxima
+entrada).
+
+---
+
+## 2026-12-03 06:45 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR #7 (cerrado sin unir, reemplazado por #8)
+
+T-14/T-33: dos instalaciones separadas sobre el mismo motor y los mismos datos (pedido de Ber del 03/12, "sin publicar nada").
+
+**Hecho:**
+- `public/clubes/rambla/` (jugador): "Rambla · Armá Partido", corto "Rambla", ícono RP sobre #0a5761 con "ARMÁ PARTIDO";
+  `id` y `start_url` `/?club=rambla`, `scope` `/` → entra a Inicio.
+- `public/clubes/clubdemo/` (compu del club): "Armá Partido Club", corto "AP Club", ícono AP sobre #172123 con "CLUB";
+  `id` y `start_url` `/?tab=staff`, `scope` `/` → entra al Mostrador.
+- Selección del manifiesto: `index.html` usa la clave sin alias (club-demo → `clubdemo`) para manifiesto, ícono del iPhone
+  y nombre bajo el ícono; el club sigue siendo Rambla (`clubdemo` → `rambla`). `appKeyFrom`/`currentAppKey` en
+  `src/lib/appDelClub.ts`; `App.tsx` pone de título "Armá Partido Club" en club-demo.
+- Instalar no da permisos: si la cuenta no tiene el rol de la pantalla pedida (`staff`, `admin`, `control`, `cantina`,
+  `platform`), vuelve a Inicio (antes quedaba en blanco). Los permisos siguen en las reglas.
+- Arreglo encontrado al probar: el encargado (Diego) no podía abrir el Mostrador de Rambla porque su membresía tiene
+  `isDiscoverable: false` y la app solo leía las visibles. Ahora `subscribeMyMembership` lee la propia aparte. No se
+  tocó `rambla.ts` (zona Codex).
+- Con una pantalla en la dirección (`?tab=`), el "Entrar como…" de la demo ya no la pisa con su pantalla por defecto.
+
+**Pruebas:** `npm run lint` OK · `npx vite build` OK · `node scripts/verify-instalaciones.cjs http://127.0.0.1:5173
+<carpeta>` con emuladores y escenario base → 14 OK, 0 fallas (manifiesto, id, start_url, scope, nombre e íconos de
+las dos; jugador entra a Inicio en 390 px; dueña y encargado entran al Mostrador en 1440 px; jugador en la app del
+club vuelve a Inicio; Los Jacarandás y Padel Club con su manifiesto de siempre). Simula los dominios desviando
+*.armapartido.com al servidor local. **No es una prueba en iPhone real** (ventana de 390 px con agente de Safari) ni
+de instalación real. Capturas: project files informes/instalaciones-2026-12-03/.
+
+**Publicación de la mañana (para que nadie la repita a ciegas):** a las 06:15 se arrancó la publicación desde la Mac y
+se frenó a las 06:22. Quedaron publicadas en `armapartido-demo` las funciones nuevas (agenteRevisar, demo*,
+demoWhatsapp, whatsappCodigo) con `DEMO_ENV=1`; Pages NO (sigue 45ac840) y el club Rambla NO se cargó. Ber decidió
+dejar las funciones así. La carpeta de publicar en la Mac es `~/Projects/armapartido/demo-build`.
+
+**No se tocó:** `functions/package-lock.json`, `dev-dist/sw.js` (cambio local del build), Los Jacarandás, Padel Club.
+
+**Siguiente:** Ber aprueba los íconos (vista previa en project files) y publica con orden escrita (T-25); probar
+instalar en el iPhone y la Mac reales.
+
+## 2026-12-03 06:20 (UY) · Codex · rama `codex/T-00-test-caja` · PR #6
+
+**Hecho:** T-00 corregida sin fijar otro id de la semilla: `scripts/test-caja.ts` ahora obtiene todos los recuperados
+con estado `voided`, comprueba que la demo incluya al menos uno y verifica que ninguno figure en el informe mensual.
+La prueba deja de depender de que el anulado sea `demo_rec_7` o `demo_rec_9`.
+
+**Pruebas:** `node_modules/.bin/tsx scripts/test-caja.ts` → 8/8 OK · `npm run lint` → OK ·
+`npm run typecheck --prefix functions` → OK · `npm run build --prefix functions` → OK ·
+`node_modules/.bin/vite build` → OK (aviso conocido de bundle grande) · `git diff --check` → OK.
+
+**Contratos que cambiaron:** ninguno.
+
+**Quedó a medias / riesgos:** nada de T-00. No se publicaron cambios ni se modificaron servicios externos.
+
+**Siguiente para el otro agente:** T-14/T-33 sigue pendiente: en la integración no existe
+`public/clubes/rambla/manifest.webmanifest` ni la instalación separada “Armá Partido Club”.
 
 ---
 
@@ -227,23 +560,6 @@ anotado. `club` no está reservado todavía como nombre de club (T-33).
 
 ---
 
-## 2026-12-03 01:40 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR #3 (borrador)
-
-**Hecho:** D-06 y D-07 confirmadas por Ber. D-07 publicada con su orden escrita: el menú de WhatsApp del 094 ya no
-ofrece la demo simulada "canchas" (Worker `correo-malackath`, versiones cd5dc70c y 48ddadcd con el mismo archivo;
-Ber lo probó desde su celular). Copia anterior en `CorreoMalackath/app/_a_borrar/antes-sin-canchas-20261203/`.
-Ber aprobó la vista previa del centro de control (T-17).
-
-**Pruebas:** sin cambios de código en Armá Partido. Worker: `/` → 200, `/api/resumen` → 401.
-
-**Contratos que cambiaron:** ninguno.
-
-**Quedó a medias / riesgos:** el perfil real de Armá Partido en WhatsApp vuelve al menú con T-29/T-30.
-
-**Siguiente para Codex:** sin cambios (T-03 primero). **Siguiente para Claude Code:** T-01, T-04, T-11/T-27; T-17 cuando esté T-13.
-
----
-
 ## 2026-12-03 01:45 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR #3 (borrador)
 
 **Hecho:** Ber confirmó D-01 (motor propio) y D-02 (Club Rambla Pádel) y sumó requisitos. Auditoría de solo lectura
@@ -261,6 +577,23 @@ hoy contesta en el 094 es simulada (IA con clubes inventados). El cupo gratis de
 
 **Siguiente para Codex:** T-03 primero (candado + choques), después T-05 → T-06/T-31 → T-07 → T-08/T-09 → T-28.
 **Siguiente para Claude Code:** boceto del centro de control para Ber (hecho en esta sesión), T-01, T-11/T-27.
+
+---
+
+## 2026-12-03 01:40 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR #3 (borrador)
+
+**Hecho:** D-06 y D-07 confirmadas por Ber. D-07 publicada con su orden escrita: el menú de WhatsApp del 094 ya no
+ofrece la demo simulada "canchas" (Worker `correo-malackath`, versiones cd5dc70c y 48ddadcd con el mismo archivo;
+Ber lo probó desde su celular). Copia anterior en `CorreoMalackath/app/_a_borrar/antes-sin-canchas-20261203/`.
+Ber aprobó la vista previa del centro de control (T-17).
+
+**Pruebas:** sin cambios de código en Armá Partido. Worker: `/` → 200, `/api/resumen` → 401.
+
+**Contratos que cambiaron:** ninguno.
+
+**Quedó a medias / riesgos:** el perfil real de Armá Partido en WhatsApp vuelve al menú con T-29/T-30.
+
+**Siguiente para Codex:** sin cambios (T-03 primero). **Siguiente para Claude Code:** T-01, T-04, T-11/T-27; T-17 cuando esté T-13.
 
 ---
 

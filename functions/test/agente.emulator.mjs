@@ -156,6 +156,33 @@ await step('AG10. Recargar el escenario deja el mismo club (reproducible) y borr
   assert.equal(filled.length, 0, 'quedaron decisiones de la corrida anterior');
 });
 
+await step('AG12. La segunda pasada de borrado saca la huérfana de la corrida anterior y no toca lo creado después de la carga', async () => {
+  const huerfana = cRef.collection('bookings').doc('prueba_huerfana_en_vuelo');
+  const nueva = cRef.collection('bookings').doc('prueba_creada_despues');
+  const antes = {};
+  for (const sub of ['courts', 'memberships', 'bookings', 'clients', 'fixedBookings', 'gameResults']) antes[sub] = (await cRef.collection(sub).count().get()).data().count;
+  const datos = (id) => ({ id, clubId: CLUB, courtId: 'cancha_2', date: load.target.date, startMinute: 21 * 60 + 30, endMinute: 23 * 60, status: 'held', playerUids: [], nota: 'AG12' });
+  const again = await H.loadScenario({
+    clubId: CLUB, scenario: 'base', seed: 42, nowDate: NOW,
+    _pruebas: {
+      // Un "Me sumo" de la corrida anterior que aterriza mientras se escribe el mundo nuevo.
+      antesDelUltimoLote: () => huerfana.set(datos(huerfana.id)),
+      // Algo que otro proceso crea sobre la carga nueva, ya escrita (reloj, latido): no se debe borrar.
+      despuesDeEscribir: () => nueva.set(datos(nueva.id)),
+    },
+  });
+  assert.equal(again.written, load.written, 'la carga nueva no escribió lo mismo');
+  assert.equal((await huerfana.get()).exists, false, 'quedó la reserva huérfana de la corrida anterior');
+  assert.equal((await nueva.get()).exists, true, 'se borró un documento creado después de la carga nueva');
+  // Ningún documento del mundo nuevo se borró: misma semilla y misma hora que AG10 = mismo mundo; las colecciones
+  // que solo escribe la carga quedan con la misma cantidad (bookings con una más: la creada después).
+  for (const sub of ['courts', 'memberships', 'bookings', 'clients', 'fixedBookings', 'gameResults']) {
+    const n = (await cRef.collection(sub).count().get()).data().count;
+    assert.equal(n, antes[sub] + (sub === 'bookings' ? 1 : 0), `${sub}: había ${antes[sub]} y quedaron ${n}`);
+  }
+  await nueva.delete();
+});
+
 await step('AG11. Las funciones de demo se niegan fuera de un club de demo o sin DEMO_ENV', async () => {
   await assert.rejects(() => H.requireDemoClub('los_jacarandas'), /no es de demo/);
   process.env.DEMO_ENV = '';

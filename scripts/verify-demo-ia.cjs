@@ -18,6 +18,9 @@ const step = async (name, fn) => {
     results.push(`OK    ${name}`);
   } catch (e) {
     results.push(`FALLA ${name}: ${e.message.split('\n')[0]}`);
+    // Para saber en qué estaba la pantalla cuando falló.
+    const n = name.split('.')[0];
+    for (const [who, p] of [['mac', globalThis.__mac], ['iphone', globalThis.__phone]]) await p?.screenshot({ path: `${OUT}/falla-${n}-${who}.png` }).catch(() => undefined);
   }
 };
 const until = async (fn, ms = 60000, every = 1500) => {
@@ -45,6 +48,8 @@ const until = async (fn, ms = 60000, every = 1500) => {
   const ctxOpts = { locale: 'es-UY', timezoneId: 'America/Montevideo' };
   const mac = await (await b.newContext({ ...ctxOpts, viewport: { width: 1440, height: 1000 } })).newPage();
   const phone = await (await b.newContext({ ...ctxOpts, viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' })).newPage();
+  globalThis.__mac = mac;
+  globalThis.__phone = phone;
   const errs = [];
   for (const p of [mac, phone]) p.on('pageerror', (e) => errs.push(e.message));
   const shot = (p, name) => p.screenshot({ path: `${OUT}/${name}.png`, fullPage: false });
@@ -58,24 +63,63 @@ const until = async (fn, ms = 60000, every = 1500) => {
   await phone.waitForTimeout(6000);
 
   await mac.goto(`${URL}/?club=rambla&tab=control`);
-  await mac.waitForSelector('[data-testid=centro-de-control]', { timeout: 30000 });
+  // Base recién cargada (seed-demo.ts solo trae Los Jacarandás y Club del Parque): Rambla todavía no existe y el
+  // centro de control no aparece. En emuladores se crea con la misma función del botón (demoEscenarioCargar, la
+  // única que puede crear Rambla de cero), entrando como la dueña. Contra la demo publicada no se hace nada.
+  if (!(await mac.waitForSelector('[data-testid=centro-de-control]', { timeout: 15000 }).catch(() => null))) {
+    if (!/^http:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/.test(URL)) throw new Error('No aparece el centro de control: ¿existe el club Rambla (rambla_padel) en esta base?');
+    console.log('Rambla no existe en esta base: lo creo con demoEscenarioCargar (escenario base) en los emuladores.');
+    const pass = process.env.DEMO_PASSWORD || 'prueba-local-123';
+    const login = await fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'dueno@demo.armapartido.com', password: pass, returnSecureToken: true }),
+    }).then((r) => r.json());
+    if (!login.idToken) throw new Error(`no pude entrar como la dueña en el emulador: ${JSON.stringify(login).slice(0, 200)}`);
+    const r = await fetch('http://127.0.0.1:5001/demo-armapartido/southamerica-east1/demoEscenarioCargar', {
+      method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${login.idToken}` },
+      body: JSON.stringify({ data: { clubId: 'rambla_padel', escenario: 'base' } }),
+    }).then((x) => x.json());
+    if (!r.result) throw new Error(`demoEscenarioCargar falló: ${JSON.stringify(r).slice(0, 300)}`);
+    console.log(`Rambla creado: ${r.result.written} documentos.`);
+    await mac.goto(`${URL}/?club=rambla&tab=control`);
+    await mac.waitForSelector('[data-testid=centro-de-control]', { timeout: 30000 });
+  }
   await mac.selectOption('select >> nth=0', 'base').catch(() => undefined);
   await mac.getByTestId('cargar-escenario').click();
-  await until(async () => /Escenario "base" cargado/.test(await mac.getByTestId('en-vivo').innerText()), 90000);
+  // Esperar a que termine ESTA carga: el botón vuelve a estar activo y En vivo ya tiene la Cancha 3 libre (si no, se
+  // confunde con el "Escenario cargado" de la corrida anterior).
+  await mac.waitForTimeout(2000);
+  await until(async () => {
+    if (await mac.getByTestId('cargar-escenario').isDisabled()) return false;
+    const feed = await mac.getByTestId('en-vivo').innerText();
+    return /Escenario "base" cargado/.test(feed) && /Cancha 3 .* libre → busca/.test(feed);
+  }, 120000);
   await mac.waitForTimeout(3000);
 
   await step('8. La IA detecta la cancha vacía y abre la búsqueda (decisión con explicación)', async () => {
     const feed = await mac.getByTestId('en-vivo').innerText();
     if (!/Cancha 3 .* libre → busca/.test(feed)) throw new Error('no está "Cancha 3 … libre → busca" en En vivo');
-    await mac.getByText('Ver por qué').first().click();
+    // El "Ver por qué" de la línea de la Cancha 3 (en el feed puede haber otras decisiones de la misma hora).
+    const idx = await mac.getByTestId('en-vivo').evaluate((feed) => {
+      const links = [...feed.querySelectorAll('a,button')].filter((el) => /Ver por qué/.test(el.textContent || ''));
+      // La línea de cada link: el ancestro más alto que contiene un solo "Ver por qué".
+      const lineOf = (el) => {
+        let row = el;
+        while (row.parentElement && row.parentElement !== feed && [...row.parentElement.querySelectorAll('a,button')].filter((x) => /Ver por qué/.test(x.textContent || '')).length === 1) row = row.parentElement;
+        return row.textContent || '';
+      };
+      return links.findIndex((el) => /Cancha 3 .* libre → busca/.test(lineOf(el)));
+    });
+    if (idx < 0) throw new Error('no encontré "Ver por qué" en la línea de la Cancha 3');
+    await mac.getByTestId('en-vivo').getByText('Ver por qué').nth(idx).click();
     await mac.waitForSelector('[data-testid=decision-explicacion]');
     await shot(mac, '08-decision-cancha-libre');
   });
 
   await step('2. La IA revisa horarios y elige jugadores compatibles (candidatos en orden, excluidos con motivo)', async () => {
     const t = await mac.getByTestId('decision-detalle').innerText();
-    if (!/Candidatos en orden/.test(t)) throw new Error('sin lista de candidatos');
-    if (!/No los avisó/.test(t)) throw new Error('sin excluidos');
+    if (!/Candidatos en orden/i.test(t)) throw new Error('sin lista de candidatos');
+    if (!/No los avisó/i.test(t)) throw new Error('sin excluidos');
   });
 
   await step('3. La IA manda las invitaciones (1ra tanda) y le llega a Martín en el iPhone', async () => {
@@ -86,7 +130,8 @@ const until = async (fn, ms = 60000, every = 1500) => {
 
   await step('4. Martín confirma con "Me sumo" (gana el lugar de verdad)', async () => {
     await phone.getByRole('button', { name: 'Me sumo' }).first().click();
-    await until(async () => /Ya estás|Adentro|Estás adentro|Confirmado/i.test(await phone.locator('main').innerText()), 30000);
+    // Después del "Me sumo", Inicio muestra el partido en "Tu próximo partido" (Cancha 3, buscando a los que faltan).
+    await until(async () => /Tus? próximos? partidos?[\s\S]*Cancha 3/i.test(await phone.locator('main').innerText()), 30000);
     await shot(phone, '04-me-sume');
   });
 
@@ -131,8 +176,8 @@ const until = async (fn, ms = 60000, every = 1500) => {
 
   await step('10. Martín ve sus partidos en el iPhone (el de la Cancha 3 y el pedido por WhatsApp)', async () => {
     await phone.goto(`${URL}/?club=rambla&tab=home`);
-    await until(async () => /Tu próximo partido/.test(await phone.locator('main').innerText()), 30000);
-    await shot(phone, '10-mis-partidos');
+    await until(async () => /Tus? próximos? partidos?/i.test(await phone.locator('main').innerText()), 30000);
+    await phone.screenshot({ path: `${OUT}/10-mis-partidos.png`, fullPage: true }); // página entera: los partidos quedan más abajo
   });
 
   console.log(results.join('\n'));

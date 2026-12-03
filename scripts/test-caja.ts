@@ -135,9 +135,11 @@ const report = computeMonthlyReport({
 
 test('informe: el total es solo lo demostrable (recuperados contados + señas retenidas)', () => {
   const counted = recoveries.filter((r) => r.status === 'counted').reduce((a, r) => a + r.amountRecovered, 0);
+  const voidedIds = recoveries.filter((r) => r.status === 'voided').map((r) => r.id);
   const kept = bookings.filter((b) => b.status === 'no_show' && b.paymentStatus === 'deposit_paid').reduce((a, b) => a + b.paidAmount, 0);
   assert.equal(report.totalEarned, counted + kept);
-  assert.ok(!report.recoveryIds.includes('demo_rec_7'), 'el anulado no cuenta');
+  assert.ok(voidedIds.length > 0, 'la demo incluye al menos un recuperado anulado');
+  assert.ok(voidedIds.every((id) => !report.recoveryIds.includes(id)), 'ningún recuperado anulado cuenta');
   assert.ok(report.cantinaCollected > 0);
   assert.equal(report.newPlayers, 4);
   assert.equal(report.partial, true);
