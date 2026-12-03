@@ -1,0 +1,1295 @@
+rules_version = '2';
+// PROPUESTA de reglas para la demo (proyecto armapartido-demo) con el Club Rambla Pádel. NO PUBLICADA.
+// Generada con docs/reglas-demo-rambla/generar.py desde firestore.rules + capa DEMO (buscar "DEMO").
+// Ver docs/reglas-demo-rambla/LEEME.md.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Helpers
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      // DEMO: las 6 cuentas de entrada con un toque no confirman el mail; cuentan como confirmadas.
+      // Nadie más puede usar esos mails (Firebase no deja crear dos cuentas con el mismo).
+      return isSignedIn() && (request.auth.token.email_verified == true || isDemoAccount());
+    }
+
+    // -------------------------------------------------------------------------
+    // DEMO RAMBLA (propuesta 03/12/2026, docs/reglas-demo-rambla/LEEME.md)
+    // -------------------------------------------------------------------------
+    // Cuentas de entrada de la demo (src/demo/demoWorld.ts, DEMO_ACCOUNTS). Su clave está en la app: son públicas.
+    function isDemoAccount() {
+      // Una sola expresión (regex): las reglas cortan a las 1000 expresiones y esta función se evalúa muchas veces.
+      return request.auth != null
+        && request.auth.token.get('email', '').matches('^(plataforma|dueno|mostrador|cantina|jugador|jugadora)@demo[.]armapartido[.]com$');
+    }
+
+    // La cuenta "Equipo Armá Partido" de la demo LISTA lo que lista la plataforma, pero no escribe nada
+    // (su clave es pública). Lo que hace la plataforma en la demo (revisar marcas, etc.) pasa por el servidor.
+    // Igual que esPlataforma del servidor y de la app (T-D17, PR #13): además del mail, su uid tiene que ser el
+    // sembrado en demo/meta.uids.plataforma. demo/meta no se escribe desde la app (match /demo/{docId}).
+    function isDemoPlatformViewer() {
+      return isSignedIn() && request.auth.token.get('email', '') == 'plataforma@demo.armapartido.com'
+        && get(/databases/$(database)/documents/demo/meta).data.get('uids', {}).get('plataforma', '') == request.auth.uid;
+    }
+
+    // Clubes de muestra que no se tocan desde la app (Los Jacarandás intacto).
+    // Solo los reinicia el servidor (Admin SDK, que no pasa por estas reglas).
+    function isProtectedClub(clubId) {
+      return clubId in ['los_jacarandas', 'club_del_parque'];
+    }
+
+    function canWriteClub(clubId) {
+      return !isProtectedClub(clubId);
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // DEMO: sin mails fijos en las reglas. Plataforma = tiene documento en admins/{uid} (lo crea la consola o el servidor).
+    // isPlatformAdminEmail se usa solo para LISTAR: ahí entra también la cuenta Equipo de la demo (solo lectura).
+    function isPlatformAdminEmail() {
+      return isPlatformAdmin() || isDemoPlatformViewer();
+    }
+
+    function isPlatformAdmin() {
+      return isEmailVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function clubExists(clubId) {
+      return exists(/databases/$(database)/documents/clubs/$(clubId));
+    }
+
+    function getClub(clubId) {
+      return get(/databases/$(database)/documents/clubs/$(clubId)).data;
+    }
+
+    function isClubOwner(clubId) {
+      return isEmailVerified() && ownsClub(clubId);
+    }
+
+    // DEMO: piezas sin isEmailVerified adentro, para armar los roles de abajo sin repetir.
+    function ownsClub(clubId) {
+      return clubExists(clubId) && getClub(clubId).ownerUid == request.auth.uid;
+    }
+
+    function hasAdminDoc() {
+      return exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function memberRoleIn(clubId, roles) {
+      return membershipExists(clubId, request.auth.uid) && getMembership(clubId, request.auth.uid).role in roles;
+    }
+
+    function membershipExists(clubId, uid) {
+      return exists(/databases/$(database)/documents/clubs/$(clubId)/memberships/$(uid));
+    }
+
+    function getMembership(clubId, uid) {
+      return get(/databases/$(database)/documents/clubs/$(clubId)/memberships/$(uid)).data;
+    }
+
+    function isClubAdmin(clubId) {
+      return isEmailVerified() && (hasAdminDoc() || ownsClub(clubId) || memberRoleIn(clubId, ['admin']));
+    }
+
+    function isClubStaffOrAdmin(clubId) {
+      return isEmailVerified() && (hasAdminDoc() || ownsClub(clubId) || memberRoleIn(clubId, ['admin', 'staff']));
+    }
+
+    // Persona de cantina (clubes grandes, 16/11/2026): vende y cobra cantina, sin reservas ni administración.
+    function isClubCantina(clubId) {
+      return isEmailVerified() && (hasAdminDoc() || ownsClub(clubId) || memberRoleIn(clubId, ['admin', 'staff', 'cantina']));
+    }
+
+    // Cobro que puede hacer la cantina: solo cantina, alquiler u otros (nada de canchas, cuponeras ni saldo).
+    function isCantinaPaymentData(data) {
+      return data.kind in ['cantina', 'venta']
+        && (!('rubro' in data) || data.rubro in ['cantina', 'alquiler', 'otros']);
+    }
+
+    function isClubMember(clubId) {
+      return isEmailVerified() && (hasAdminDoc() || ownsClub(clubId) || membershipExists(clubId, request.auth.uid));
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Helpers (No existing() or diff() inside!)
+    // -------------------------------------------------------------------------
+    function isValidAdminMarker(data, uid) {
+      return data.keys().hasAll(['uid', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'createdAt'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'displayName', 'category', 'gender', 'preferredModality', 'weeklyAvailability', 'activeClubIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoUrl', 'category', 'gender', 'preferredModality', 'weeklyAvailability', 'activeClubIds', 'alertPrefs', 'fillCounter', 'courtSide', 'hand', 'signupDone', 'avoidUids', 'declineHours', 'createdAt', 'updatedAt'])
+        && (!('courtSide' in data) || data.courtSide in ['drive', 'reves', 'indistinto'])
+        && (!('hand' in data) || data.hand in ['derecha', 'izquierda'])
+        && (!('signupDone' in data) || data.signupDone is bool)
+        && (!('alertPrefs' in data) || isValidAlertPrefs(data.alertPrefs))
+        && (!('avoidUids' in data) || (data.avoidUids is list && data.avoidUids.size() <= 20))
+        && (!('declineHours' in data) || data.declineHours is map)
+        && data.uid == uid
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500))
+        && data.category is int && data.category >= 1 && data.category <= 7
+        && data.gender is string && data.gender in ['masculino', 'femenino']
+        && data.preferredModality is string && data.preferredModality in ['masculino', 'femenino', 'mixto']
+        && data.weeklyAvailability is list && data.weeklyAvailability.size() <= 21
+        && data.activeClubIds is list && data.activeClubIds.size() <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // "Falta uno": cuántas invitaciones por semana acepta el jugador y cuánta diferencia de categoría.
+    function isValidAlertPrefs(p) {
+      return p is map && p.keys().hasOnly(['weeklyInvites', 'maxCategoryGap', 'otherClubs'])
+        && (!('otherClubs' in p) || p.otherClubs is bool)
+        && p.weeklyInvites is int && p.weeklyInvites in [0, 3, 6, -1]
+        && p.maxCategoryGap is int && p.maxCategoryGap in [0, 1, 2];
+    }
+
+    function isValidUserPrivateInfo(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'updatedAt'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 40))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClub(data, clubId) {
+      return data.keys().hasAll([
+          'id', 'name', 'slug', 'primaryColor', 'accentColor', 'address', 'city',
+          'lat', 'lng', 'ownerUid', 'slotDurationMinutes', 'openHour', 'closeHour',
+          'basePrice', 'nightFromHour', 'nightPrice', 'weekendPrice',
+          'cancellationHours', 'maxNoShowsBeforeBlock', 'mpEnabled', 'mpMode',
+          'mpDepositPercent', 'subscriptionStatus', 'monthlyPricePerCourt', 'courtCount',
+          'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'name', 'slug', 'primaryColor', 'accentColor', 'address', 'neighborhood', 'city',
+          'lat', 'lng', 'ownerUid', 'slotDurationMinutes', 'openHour', 'closeHour',
+          'basePrice', 'nightFromHour', 'nightPrice', 'weekendPrice',
+          'cancellationHours', 'maxNoShowsBeforeBlock', 'mpEnabled', 'mpMode',
+          'mpDepositPercent', 'subscriptionStatus', 'trialEndsAt', 'monthlyPricePerCourt', 'courtCount',
+          'plan', 'deposit', 'reportEmails', 'fillEnabled', 'fillMaxGap', 'autoFill', 'joinPolicy', 'guests',
+          // Marca del club (17/11/2026): las escribe solo el servidor (functions/src/marca.ts);
+          // el club no las puede tocar porque no están en la lista de campos del admin.
+          'paquete', 'marca', 'marcaPendiente', 'marcaRechazo', 'marcaAlta',
+          // DEMO: el Club Rambla trae isDemo y agent (los pone el servidor; no están en la lista que edita el club).
+          'isDemo', 'agent',
+          'active', 'createdAt', 'updatedAt'
+        ])
+        && (!('joinPolicy' in data) || data.joinPolicy in ['abierto', 'solo_clientes'])
+        && (!('paquete' in data) || data.paquete in ['basico', 'completo'])
+        && (!('plan' in data) || data.plan in ['entrada', 'estandar'])
+        && (!('deposit' in data) || isValidDepositRule(data.deposit))
+        && (!('reportEmails' in data) || (data.reportEmails is list && data.reportEmails.size() <= 5))
+        && (!('fillEnabled' in data) || data.fillEnabled is bool)
+        && (!('fillMaxGap' in data) || data.fillMaxGap in [0, 1, 2])
+        && (!('guests' in data) || (data.guests is map && data.guests.keys().hasOnly(['enabled', 'surcharge', 'shareMyPlayers'])
+          && data.guests.enabled is bool && data.guests.surcharge is int && data.guests.surcharge >= 0 && data.guests.surcharge <= 1000))
+        && (!('autoFill' in data) || (data.autoFill is map && data.autoFill.keys().hasOnly(['enabled', 'bands'])
+          && data.autoFill.enabled is bool && data.autoFill.bands is list && data.autoFill.bands.size() <= 10))
+        && data.id == clubId && isValidId(data.id)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.slug is string && data.slug.size() >= 2 && data.slug.size() <= 64 && data.slug.matches('^[a-z0-9\\-]+$')
+        && data.primaryColor is string && data.primaryColor.size() >= 4 && data.primaryColor.size() <= 16
+        && data.accentColor is string && data.accentColor.size() >= 4 && data.accentColor.size() <= 16
+        && data.address is string && data.address.size() >= 3 && data.address.size() <= 160
+        && (!('neighborhood' in data) || (data.neighborhood is string && data.neighborhood.size() <= 80))
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && isValidId(data.ownerUid)
+        && data.slotDurationMinutes is int && data.slotDurationMinutes >= 30 && data.slotDurationMinutes <= 180
+        && data.openHour is int && data.openHour >= 0 && data.openHour <= 23
+        && data.closeHour is int && data.closeHour >= 1 && data.closeHour <= 24
+        && data.basePrice is number && data.basePrice >= 0 && data.basePrice <= 50000
+        && data.nightFromHour is int && data.nightFromHour >= 0 && data.nightFromHour <= 23
+        && data.nightPrice is number && data.nightPrice >= 0 && data.nightPrice <= 50000
+        && data.weekendPrice is number && data.weekendPrice >= 0 && data.weekendPrice <= 50000
+        && data.cancellationHours is int && data.cancellationHours >= 0 && data.cancellationHours <= 168
+        && data.maxNoShowsBeforeBlock is int && data.maxNoShowsBeforeBlock >= 1 && data.maxNoShowsBeforeBlock <= 20
+        && data.mpEnabled is bool
+        && data.mpMode is string && data.mpMode in ['full', 'deposit']
+        && data.mpDepositPercent is int && data.mpDepositPercent >= 10 && data.mpDepositPercent <= 100
+        && data.subscriptionStatus is string && data.subscriptionStatus in ['trial', 'active', 'past_due']
+        && (!('trialEndsAt' in data) || (data.trialEndsAt is string && data.trialEndsAt.size() <= 40))
+        && data.monthlyPricePerCourt is number && data.monthlyPricePerCourt >= 0 && data.monthlyPricePerCourt <= 50000
+        && data.courtCount is int && data.courtCount >= 0 && data.courtCount <= 50
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCourt(data, clubId, courtId) {
+      return data.keys().hasAll(['id', 'clubId', 'name', 'roof', 'surface', 'hasLights', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'clubId', 'name', 'roof', 'surface', 'hasLights', 'active', 'createdAt', 'updatedAt'])
+        && data.id == courtId && isValidId(data.id)
+        && data.clubId == clubId && isValidId(data.clubId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.roof is string && data.roof in ['techada', 'aire_libre']
+        && data.surface is string && data.surface in ['cristal', 'muro']
+        && data.hasLights is bool
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClubMembership(data, clubId, memberUid) {
+      return data.keys().hasAll([
+          'uid', 'clubId', 'displayName', 'role', 'category', 'gender',
+          'preferredModality', 'weeklyAvailability', 'noShowCount', 'blocked',
+          'isDiscoverable', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'clubId', 'displayName', 'photoUrl', 'role', 'category', 'gender',
+          'preferredModality', 'weeklyAvailability', 'noShowCount', 'blocked',
+          'isDiscoverable', 'courtSide', 'hand', 'categoryReview', 'createdAt', 'updatedAt'
+        ])
+        && (!('courtSide' in data) || data.courtSide in ['drive', 'reves', 'indistinto'])
+        && (!('hand' in data) || data.hand in ['derecha', 'izquierda'])
+        && (!('categoryReview' in data) || data.categoryReview in ['pendiente', 'ok'])
+        && (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 600))
+        && data.uid == memberUid && isValidId(data.uid)
+        && data.clubId == clubId && isValidId(data.clubId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.role is string && data.role in ['admin', 'staff', 'cantina', 'player']
+        && data.category is int && data.category >= 1 && data.category <= 7
+        && data.gender is string && data.gender in ['masculino', 'femenino']
+        && data.preferredModality is string && data.preferredModality in ['masculino', 'femenino', 'mixto']
+        && data.weeklyAvailability is list && data.weeklyAvailability.size() <= 21
+        && data.noShowCount is int && data.noShowCount >= 0 && data.noShowCount <= 100
+        && data.blocked is bool
+        && data.isDiscoverable is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBooking(data, clubId, bookingId) {
+      return data.keys().hasAll([
+          'id', 'clubId', 'courtId', 'courtName', 'date', 'startMinute', 'endMinute',
+          'type', 'status', 'createdByUid', 'playerUids', 'guestName', 'totalPrice',
+          'paidAmount', 'paymentMethod', 'paymentStatus', 'holdExpiresAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'clubId', 'courtId', 'courtName', 'date', 'startMinute', 'endMinute',
+          'type', 'status', 'createdByUid', 'playerUids', 'guestName', 'totalPrice',
+          'paidAmount', 'paymentMethod', 'paymentStatus', 'holdExpiresAt', 'createdAt', 'updatedAt', 'fixedId', 'clientId'
+        ])
+        && (!('fixedId' in data) || isValidId(data.fixedId))
+        && (!('clientId' in data) || data.clientId == '' || isValidId(data.clientId))
+        && data.id == bookingId && isValidId(data.id)
+        && data.clubId == clubId && isValidId(data.clubId)
+        && isValidId(data.courtId)
+        && data.courtName is string && data.courtName.size() >= 1 && data.courtName.size() <= 60
+        && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.startMinute is int && data.startMinute >= 0 && data.startMinute < 1440
+        && data.endMinute is int && data.endMinute > data.startMinute && data.endMinute <= 1440
+        && data.type is string && data.type in ['direct', 'counter', 'matched', 'tournament']
+        && data.status is string && data.status in ['held', 'confirmed', 'cancelled', 'no_show']
+        && isValidId(data.createdByUid)
+        && data.playerUids is list && data.playerUids.size() <= 4
+        && (data.playerUids.size() == 0 || data.playerUids[0] is string)
+        && data.guestName is string && data.guestName.size() <= 80
+        && data.totalPrice is number && data.totalPrice >= 0 && data.totalPrice <= 50000
+        && data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= 50000
+        && data.paymentMethod is string && data.paymentMethod in ['club', 'mercadopago', 'split']
+        && data.paymentStatus is string && data.paymentStatus in ['pending', 'deposit_paid', 'paid', 'refunded']
+        && data.holdExpiresAt is string && data.holdExpiresAt.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMatchRequest(data, clubId, requestId) {
+      return data.keys().hasAll([
+          'id', 'clubId', 'clubIds', 'creatorUid', 'creatorName', 'partnerUid',
+          'partnerName', 'partnerAccepted', 'category', 'modality', 'requestType',
+          'date', 'dayOfWeek', 'startMinute', 'endMinute', 'isSameDay', 'status',
+          'unfilledAlertSent', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'clubId', 'clubIds', 'creatorUid', 'creatorName', 'partnerUid',
+          'partnerName', 'partnerAccepted', 'category', 'modality', 'requestType',
+          'date', 'dayOfWeek', 'startMinute', 'endMinute', 'isSameDay', 'status',
+          'unfilledAlertSent', 'createdAt', 'updatedAt'
+        ])
+        && data.id == requestId && isValidId(data.id)
+        && data.clubId == clubId && isValidId(data.clubId)
+        && data.clubIds is list && data.clubIds.size() >= 1 && data.clubIds.size() <= 10
+        && data.clubIds[0] is string
+        && isValidId(data.creatorUid)
+        && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 80
+        && data.partnerUid is string && data.partnerUid.size() <= 128
+        && data.partnerName is string && data.partnerName.size() <= 80
+        && data.partnerAccepted is bool
+        && data.category is int && data.category >= 1 && data.category <= 7
+        && data.modality is string && data.modality in ['masculino', 'femenino', 'mixto']
+        && data.requestType is string && data.requestType in ['weekly', 'priority']
+        && data.date is string && data.date.size() <= 10
+        && data.dayOfWeek is int && data.dayOfWeek >= 0 && data.dayOfWeek <= 6
+        && data.startMinute is int && data.startMinute >= 0 && data.startMinute < 1440
+        && data.endMinute is int && data.endMinute > data.startMinute && data.endMinute <= 1440
+        && data.isSameDay is bool
+        && data.status is string && data.status in ['waiting', 'proposed', 'confirmed', 'expired', 'cancelled']
+        && data.unfilledAlertSent is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProposedMatch(data, clubId, matchId) {
+      return data.keys().hasAll([
+          'id', 'clubId', 'bookingId', 'courtId', 'courtName', 'date',
+          'startMinute', 'endMinute', 'modality', 'minCategory', 'maxCategory',
+          'pricePerPlayer', 'playerUids', 'slots', 'expiresAt', 'status',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'clubId', 'bookingId', 'courtId', 'courtName', 'date',
+          'startMinute', 'endMinute', 'modality', 'minCategory', 'maxCategory',
+          'pricePerPlayer', 'playerUids', 'slots', 'expiresAt', 'status',
+          'createdByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.id == matchId && isValidId(data.id)
+        && data.clubId == clubId && isValidId(data.clubId)
+        && isValidId(data.bookingId)
+        && isValidId(data.courtId)
+        && data.courtName is string && data.courtName.size() >= 1 && data.courtName.size() <= 60
+        && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.startMinute is int && data.startMinute >= 0 && data.startMinute < 1440
+        && data.endMinute is int && data.endMinute > data.startMinute && data.endMinute <= 1440
+        && data.modality is string && data.modality in ['masculino', 'femenino', 'mixto']
+        && data.minCategory is int && data.minCategory >= 1 && data.minCategory <= 8
+        && data.maxCategory is int && data.maxCategory >= data.minCategory && data.maxCategory <= 8
+        && data.pricePerPlayer is number && data.pricePerPlayer >= 0 && data.pricePerPlayer <= 20000
+        && data.playerUids is list && data.playerUids.size() >= 1 && data.playerUids.size() <= 4
+        && data.playerUids[0] is string
+        && data.slots is list && data.slots.size() == 4
+        && data.slots[0] is map
+        && data.expiresAt is string && data.expiresAt.size() >= 1 && data.expiresAt.size() <= 40
+        && data.status is string && data.status in ['pending', 'confirmed', 'cancelled']
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTournament(data, clubId, tournamentId) {
+      return data.keys().hasAll([
+          'id', 'clubId', 'name', 'startDate', 'endDate', 'categories', 'maxPairs',
+          'entryFee', 'format', 'status', 'pairs', 'matches', 'createdByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'clubId', 'name', 'startDate', 'endDate', 'categories', 'maxPairs',
+          'entryFee', 'format', 'status', 'pairs', 'matches', 'createdByUid',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == tournamentId && isValidId(data.id)
+        && data.clubId == clubId && isValidId(data.clubId)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.startDate is string && data.startDate.size() == 10
+        && data.endDate is string && data.endDate.size() == 10
+        && data.categories is list && data.categories.size() >= 1 && data.categories.size() <= 8
+        && data.categories[0] is int
+        && data.maxPairs is int && data.maxPairs >= 4 && data.maxPairs <= 32
+        && data.entryFee is number && data.entryFee >= 0 && data.entryFee <= 50000
+        && data.format is string && data.format in ['knockout', 'groups_knockout']
+        && data.status is string && data.status in ['registration_open', 'draw_generated', 'in_progress', 'completed']
+        && data.pairs is list && data.pairs.size() <= 32
+        && (data.pairs.size() == 0 || data.pairs[0] is map)
+        && data.matches is list && data.matches.size() <= 64
+        && (data.matches.size() == 0 || data.matches[0] is map)
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDepositRule(d) {
+      return d is map
+        && d.keys().hasOnly(['enabled', 'days', 'fromHour', 'toHour', 'amount', 'holdMinutes'])
+        && d.enabled is bool
+        && d.days is list && d.days.size() <= 7
+        && d.fromHour is int && d.fromHour >= 0 && d.fromHour <= 23
+        && d.toHour is int && d.toHour >= 1 && d.toHour <= 24
+        && d.amount is number && d.amount >= 0 && d.amount <= 50000
+        && d.holdMinutes is int && d.holdMinutes >= 5 && d.holdMinutes <= 120;
+    }
+
+    function isValidPaymentRecord(data, clubId, paymentId) {
+      return data.keys().hasAll(['id', 'clubId', 'uid', 'clubOwnerUid', 'payerName', 'referenceId', 'amount', 'method', 'kind', 'status', 'createdAt'])
+        && data.keys().hasOnly(['id', 'clubId', 'uid', 'clubOwnerUid', 'payerName', 'referenceId', 'amount', 'method', 'kind', 'status', 'createdAt',
+          'day', 'staffName', 'note', 'voided', 'voidOfId', 'afterClose', 'clientId', 'rubro', 'invoiceStatus', 'invoiceNumber'])
+        && (!('clientId' in data) || data.clientId == '' || isValidId(data.clientId))
+        && (!('rubro' in data) || data.rubro in ['cancha', 'cantina', 'cuponeras', 'saldo', 'clases', 'torneos', 'alquiler', 'otros'])
+        && (!('invoiceStatus' in data) || data.invoiceStatus in ['pendiente', 'emitida', 'no_corresponde'])
+        && (!('invoiceNumber' in data) || (data.invoiceNumber is string && data.invoiceNumber.size() <= 40))
+        && (!('day' in data) || (data.day is string && data.day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')))
+        && (!('staffName' in data) || (data.staffName is string && data.staffName.size() <= 80))
+        && (!('note' in data) || (data.note is string && data.note.size() <= 200))
+        && (!('voided' in data) || data.voided is bool)
+        && (!('voidOfId' in data) || isValidId(data.voidOfId))
+        && (!('afterClose' in data) || data.afterClose is bool)
+        && data.id == paymentId && isValidId(data.id)
+        && data.clubId == clubId && isValidId(data.clubId)
+        && isValidId(data.uid)
+        && isValidId(data.clubOwnerUid)
+        && data.payerName is string && data.payerName.size() >= 1 && data.payerName.size() <= 80
+        && data.referenceId is string && data.referenceId.size() <= 128
+        && data.amount is number && data.amount >= -50000 && data.amount <= 100000
+        && data.method is string && data.method in ['mercadopago', 'efectivo', 'transferencia', 'debito_club']
+        && data.kind is string && data.kind in ['booking_full', 'booking_deposit', 'match_share', 'tournament_fee', 'refund', 'platform_subscription', 'cantina', 'venta', 'retiro', 'anulacion']
+        && data.status is string && data.status in ['completed', 'refunded']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotificationItem(data, clubId, notificationId) {
+      return data.keys().hasAll(['id', 'clubId', 'recipientUid', 'eventType', 'title', 'body', 'pushSent', 'emailSent', 'read', 'createdAt'])
+        && data.keys().hasOnly(['id', 'clubId', 'recipientUid', 'eventType', 'title', 'body', 'pushSent', 'emailSent', 'read', 'createdAt'])
+        && data.id == notificationId && isValidId(data.id)
+        && data.clubId == clubId && isValidId(data.clubId)
+        && isValidId(data.recipientUid)
+        && data.eventType is string && data.eventType in [
+          'booking_confirmed', 'booking_cancelled', 'reminder_2h',
+          'match_proposed', 'match_confirmed', 'match_unfilled_1h',
+          'tournament_new', 'pair_invite', 'tournament_next_match',
+          'waitlist_slot_open', 'category_changed'
+        ]
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 320
+        && data.pushSent is bool
+        && data.emailSent is bool
+        && data.read is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPlayerMatchResult(data, uid, resultId) {
+      return data.keys().hasAll(['id', 'uid', 'clubId', 'clubName', 'date', 'outcome', 'score', 'modality', 'createdAt'])
+        && data.keys().hasOnly(['id', 'uid', 'clubId', 'clubName', 'date', 'outcome', 'score', 'modality', 'createdAt'])
+        && data.id == resultId && isValidId(data.id)
+        && data.uid == uid && isValidId(data.uid)
+        && isValidId(data.clubId)
+        && data.clubName is string && data.clubName.size() >= 1 && data.clubName.size() <= 80
+        && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.outcome is string && data.outcome in ['win', 'loss']
+        && data.score is string && data.score.size() <= 40
+        && data.modality is string && data.modality in ['masculino', 'femenino', 'mixto']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserFriend(data, uid, friendUid) {
+      return data.keys().hasAll(['uid', 'ownerUid', 'displayName', 'category', 'gender', 'preferredModality', 'primaryClubId', 'primaryClubName', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'ownerUid', 'displayName', 'category', 'gender', 'preferredModality', 'primaryClubId', 'primaryClubName', 'createdAt'])
+        && data.uid == friendUid && isValidId(data.uid)
+        && data.ownerUid == uid && isValidId(data.ownerUid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.category is int && data.category >= 1 && data.category <= 7
+        && data.gender is string && data.gender in ['masculino', 'femenino']
+        && data.preferredModality is string && data.preferredModality in ['masculino', 'femenino', 'mixto']
+        && data.primaryClubId is string && data.primaryClubId.size() <= 128
+        && data.primaryClubName is string && data.primaryClubName.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserFcmToken(data, uid, tokenId) {
+      return data.keys().hasAll(['id', 'uid', 'token', 'deviceLabel', 'platform', 'enabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'uid', 'token', 'deviceLabel', 'platform', 'enabled', 'createdAt', 'updatedAt'])
+        && data.id == tokenId && isValidId(data.id)
+        && data.uid == uid && isValidId(data.uid)
+        && data.token is string && data.token.size() >= 10 && data.token.size() <= 512
+        && data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 100
+        && data.platform is string && data.platform in ['web', 'android', 'ios']
+        && data.enabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCourtWaitlistEntry(data, clubId, waitlistId) {
+      return data.keys().hasAll([
+          'id', 'clubId', 'courtId', 'courtName', 'date', 'startMinute',
+          'endMinute', 'uid', 'displayName', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'clubId', 'courtId', 'courtName', 'date', 'startMinute',
+          'endMinute', 'uid', 'displayName', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.id == waitlistId && isValidId(data.id)
+        && data.clubId == clubId && isValidId(data.clubId)
+        && isValidId(data.courtId)
+        && data.courtName is string && data.courtName.size() >= 1 && data.courtName.size() <= 60
+        && data.date is string && data.date.size() == 10 && data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.startMinute is int && data.startMinute >= 0 && data.startMinute < 1440
+        && data.endMinute is int && data.endMinute > data.startMinute && data.endMinute <= 1440
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.status is string && data.status in ['waiting', 'notified', 'cancelled']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isPlatformAdmin());
+      allow create, update: if isPlatformAdmin() && isValidId(uid) && isValidAdminMarker(incoming(), uid) && incoming().createdAt == request.time;
+      allow delete: if isPlatformAdmin() && isValidId(uid);
+    }
+
+    // demo/meta (uids sembrados de la demo, entre ellos uids.plataforma): es una FUENTE DE AUTORIZACIÓN para
+    // `esPlataforma` del servidor y de la app (auditoría 03/12/2026). Se puede leer con sesión; nadie la escribe
+    // desde el celular (la escriben la carga con el Admin SDK o el servidor). Igual que admins/{uid}: si un usuario
+    // común pudiera escribirla, podría darse el rol de plataforma.
+    match /demo/{docId} {
+      allow get: if isSignedIn() && docId == 'meta';
+      allow list, write: if false;
+    }
+
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isPlatformAdmin());
+      // Registro (16/11/2026): el jugador arma su perfil antes de confirmar el mail.
+      // Sumarse a un club (membresía) sigue pidiendo el mail confirmado.
+      allow create: if isOwner(uid) && isValidId(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(uid)
+        && isValidUserProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isPlatformAdmin() ||
+          (isOwner(uid) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'photoUrl', 'category', 'gender', 'preferredModality',
+            'weeklyAvailability', 'activeClubIds', 'alertPrefs', 'courtSide', 'hand', 'signupDone', 'updatedAt'
+          ]))
+        );
+
+      // WhatsApp vinculado (docs/WHATSAPP.md): el jugador lo ve; solo el servidor lo escribe (callables whatsapp*).
+      match /whatsapp/{docId} {
+        allow get: if isValidId(uid) && isOwner(uid);
+        allow write: if false;
+      }
+
+      match /private/{docId} {
+        allow get: if isValidId(uid) && isValidId(docId) && (isOwner(uid) || isPlatformAdmin());
+        allow list: if isOwner(uid) || isPlatformAdminEmail();
+        allow create, update: if isSignedIn() && isValidId(uid) && isValidId(docId)
+          && (isOwner(uid) || isPlatformAdmin())
+          && isValidUserPrivateInfo(incoming(), uid)
+          && incoming().updatedAt == request.time;
+      }
+
+      match /matchResults/{resultId} {
+        allow get: if isSignedIn() && isValidId(uid) && isValidId(resultId) && (isOwner(uid) || isPlatformAdmin());
+        allow list: if isSignedIn() && (existing().uid == request.auth.uid || isPlatformAdminEmail());
+        allow create: if isEmailVerified() && isValidId(uid) && isValidId(resultId)
+          && isOwner(uid)
+          && isValidPlayerMatchResult(incoming(), uid, resultId)
+          && incoming().createdAt == request.time;
+        allow delete: if isEmailVerified() && isValidId(uid) && isValidId(resultId) && (isOwner(uid) || isPlatformAdmin());
+      }
+
+      match /friends/{friendUid} {
+        allow get: if isSignedIn() && isValidId(uid) && isValidId(friendUid) && (isOwner(uid) || isPlatformAdmin());
+        allow list: if isSignedIn() && (existing().ownerUid == request.auth.uid || isPlatformAdminEmail());
+        allow create: if isEmailVerified() && isValidId(uid) && isValidId(friendUid)
+          && isOwner(uid)
+          && friendUid != uid
+          && isValidUserFriend(incoming(), uid, friendUid)
+          && incoming().createdAt == request.time;
+        allow delete: if isEmailVerified() && isValidId(uid) && isValidId(friendUid)
+          && (isOwner(uid) || isPlatformAdmin());
+      }
+
+      match /fcmTokens/{tokenId} {
+        allow get: if isSignedIn() && isValidId(uid) && isValidId(tokenId) && (isOwner(uid) || isPlatformAdmin());
+        allow list: if isSignedIn() && (existing().uid == request.auth.uid || isPlatformAdminEmail());
+        allow create: if isEmailVerified() && isValidId(uid) && isValidId(tokenId)
+          && isOwner(uid)
+          && isValidUserFcmToken(incoming(), uid, tokenId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isEmailVerified() && isValidId(uid) && isValidId(tokenId)
+          && isOwner(uid)
+          && isValidUserFcmToken(incoming(), uid, tokenId)
+          && incoming().id == existing().id
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'token', 'deviceLabel', 'platform', 'enabled', 'updatedAt'
+          ]);
+        allow delete: if isEmailVerified() && isValidId(uid) && isValidId(tokenId)
+          && (isOwner(uid) || isPlatformAdmin());
+      }
+    }
+
+    // Modo invitados (etapa 6b): el jugador lista sus invitaciones de cualquier club (solo las suyas).
+    match /{path=**}/fillInvites/{inviteId} {
+      allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    match /clubs/{clubId} {
+      allow get: if isSignedIn() && isValidId(clubId);
+      allow list: if isSignedIn() && (
+        existing().active == true ||
+        existing().ownerUid == request.auth.uid ||
+        isPlatformAdminEmail()
+      );
+      allow create: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId)
+        && isValidClub(incoming(), clubId)
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time);
+      allow update: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId)
+        && isValidClub(incoming(), clubId)
+        && incoming().id == existing().id
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isPlatformAdmin() ||
+          (isClubAdmin(clubId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'slug', 'primaryColor', 'accentColor', 'address', 'neighborhood', 'city',
+            'lat', 'lng', 'slotDurationMinutes', 'openHour', 'closeHour', 'basePrice',
+            'nightFromHour', 'nightPrice', 'weekendPrice', 'cancellationHours',
+            'maxNoShowsBeforeBlock', 'mpEnabled', 'mpMode', 'mpDepositPercent',
+            'courtCount', 'fillEnabled', 'fillMaxGap', 'autoFill', 'joinPolicy', 'guests', 'updatedAt'
+          ]))
+        ));
+
+      match /courts/{courtId} {
+        allow get: if isSignedIn() && isValidId(clubId) && isValidId(courtId);
+        allow list: if isSignedIn() && existing().clubId == clubId;
+        allow create: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(courtId)
+          && clubExists(clubId)
+          && isClubAdmin(clubId)
+          && isValidCourt(incoming(), clubId, courtId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time);
+        allow update: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(courtId)
+          && isClubAdmin(clubId)
+          && isValidCourt(incoming(), clubId, courtId)
+          && incoming().id == existing().id
+          && incoming().clubId == existing().clubId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'roof', 'surface', 'hasLights', 'active', 'updatedAt'
+          ]));
+        allow delete: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(courtId) && isClubAdmin(clubId));
+      }
+
+      match /memberships/{memberUid} {
+        allow get: if isSignedIn() && isValidId(clubId) && isValidId(memberUid);
+        allow list: if isSignedIn() && existing().clubId == clubId && (
+          existing().isDiscoverable == true ||
+          existing().uid == request.auth.uid ||
+          isPlatformAdminEmail()
+        );
+        allow create: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(memberUid)
+          && clubExists(clubId)
+          && isValidClubMembership(incoming(), clubId, memberUid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isPlatformAdmin() ||
+            isClubOwner(clubId) ||
+            (isOwner(memberUid) && incoming().role == 'player' && incoming().noShowCount == 0 && incoming().blocked == false
+              && (!('categoryReview' in incoming()) || incoming().categoryReview == 'pendiente')
+              // Club con "Solo mis jugadores": se suma por el servidor (clubSumarme), que valida contra Clientes.
+              && getClub(clubId).get('joinPolicy', 'abierto') != 'solo_clientes')
+          ));
+        allow update: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(memberUid)
+          && isValidClubMembership(incoming(), clubId, memberUid)
+          && incoming().uid == existing().uid
+          && incoming().clubId == existing().clubId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isPlatformAdmin() ||
+            isClubAdmin(clubId) ||
+            (isClubStaffOrAdmin(clubId) && incoming().diff(existing()).affectedKeys().hasOnly(['noShowCount', 'blocked', 'category', 'categoryReview', 'updatedAt'])) ||
+            (isOwner(memberUid) && incoming().role == existing().role && incoming().noShowCount == existing().noShowCount && incoming().blocked == existing().blocked
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'displayName', 'photoUrl', 'category', 'gender', 'preferredModality', 'weeklyAvailability', 'isDiscoverable', 'courtSide', 'hand', 'categoryReview', 'updatedAt'
+              ])
+              && (!('categoryReview' in incoming()) || incoming().categoryReview == 'pendiente' || incoming().categoryReview == existing().get('categoryReview', '')))
+          ));
+      }
+
+      match /bookings/{bookingId} {
+        allow get: if isSignedIn() && isValidId(clubId) && isValidId(bookingId);
+        allow list: if isSignedIn() && existing().clubId == clubId;
+        allow create: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(bookingId)
+          && clubExists(clubId)
+          && isValidBooking(incoming(), clubId, bookingId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isClubStaffOrAdmin(clubId) ||
+            // T-03b (03/12): la reserva directa del jugador la crea el servidor (reservaCrear, con candado); el celular ya no.
+            (isClubMember(clubId) && incoming().createdByUid == request.auth.uid && incoming().type in ['matched', 'tournament'])
+          ));
+        allow update: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(bookingId)
+          && isValidBooking(incoming(), clubId, bookingId)
+          && incoming().id == existing().id
+          && incoming().clubId == existing().clubId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isPlatformAdmin() ||
+            isClubAdmin(clubId) ||
+            (existing().status in ['held', 'confirmed'] && isClubStaffOrAdmin(clubId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'paidAmount', 'paymentMethod', 'paymentStatus', 'holdExpiresAt', 'playerUids', 'updatedAt'
+            ])) ||
+            (existing().status in ['held', 'confirmed'] && isClubMember(clubId) && (
+              existing().createdByUid == request.auth.uid || request.auth.uid in existing().playerUids
+            ) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'paidAmount', 'paymentMethod', 'paymentStatus', 'holdExpiresAt', 'playerUids', 'updatedAt'
+            ]))
+          ));
+      }
+
+      match /matchRequests/{requestId} {
+        allow get: if isSignedIn() && isValidId(clubId) && isValidId(requestId);
+        allow list: if isSignedIn() && existing().clubId == clubId;
+        allow create: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(requestId)
+          && clubExists(clubId)
+          && isValidMatchRequest(incoming(), clubId, requestId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (
+            isClubAdmin(clubId) ||
+            (isClubMember(clubId) && incoming().creatorUid == request.auth.uid)
+          ));
+        allow update: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(requestId)
+          && isValidMatchRequest(incoming(), clubId, requestId)
+          && incoming().id == existing().id
+          && incoming().clubId == existing().clubId
+          && incoming().creatorUid == existing().creatorUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isPlatformAdmin() ||
+            isClubAdmin(clubId) ||
+            (existing().status in ['waiting', 'proposed'] && isClubMember(clubId) && (
+              existing().creatorUid == request.auth.uid || existing().partnerUid == request.auth.uid ||
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'unfilledAlertSent', 'updatedAt'])
+            ) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'partnerAccepted', 'status', 'unfilledAlertSent', 'startMinute', 'endMinute', 'updatedAt'
+            ]))
+          ));
+      }
+
+      match /proposedMatches/{matchId} {
+        allow get: if isSignedIn() && isValidId(clubId) && isValidId(matchId);
+        allow list: if isSignedIn() && existing().clubId == clubId;
+        allow create: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(matchId)
+          && clubExists(clubId)
+          && isClubMember(clubId)
+          && isValidProposedMatch(incoming(), clubId, matchId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time);
+        allow update: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(matchId)
+          && isValidProposedMatch(incoming(), clubId, matchId)
+          && incoming().id == existing().id
+          && incoming().clubId == existing().clubId
+          && incoming().bookingId == existing().bookingId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isPlatformAdmin() ||
+            isClubAdmin(clubId) ||
+            // El encargado del mostrador solo puede marcar quién pagó su parte.
+            (isClubStaffOrAdmin(clubId) && incoming().diff(existing()).affectedKeys().hasOnly(['slots', 'updatedAt'])) ||
+            (existing().status == 'pending' && isClubMember(clubId) && (
+              request.auth.uid in existing().playerUids || existing().createdByUid == request.auth.uid
+            ) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'slots', 'playerUids', 'status', 'expiresAt', 'updatedAt'
+            ]))
+          ));
+      }
+
+      match /tournaments/{tournamentId} {
+        allow get: if isSignedIn() && isValidId(clubId) && isValidId(tournamentId);
+        allow list: if isSignedIn() && existing().clubId == clubId;
+        allow create: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(tournamentId)
+          && clubExists(clubId)
+          && isClubAdmin(clubId)
+          && isValidTournament(incoming(), clubId, tournamentId)
+          && incoming().createdByUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time);
+        allow update: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(tournamentId)
+          && isValidTournament(incoming(), clubId, tournamentId)
+          && incoming().id == existing().id
+          && incoming().clubId == existing().clubId
+          && incoming().createdByUid == existing().createdByUid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isPlatformAdmin() ||
+            isClubAdmin(clubId) ||
+            (existing().status in ['draw_generated', 'in_progress'] && isClubStaffOrAdmin(clubId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'matches', 'status', 'updatedAt'
+            ])) ||
+            (existing().status == 'registration_open' && isClubMember(clubId) && incoming().diff(existing()).affectedKeys().hasOnly([
+              'pairs', 'updatedAt'
+            ]))
+          ));
+      }
+
+      match /payments/{paymentId} {
+        allow get: if isSignedIn() && isValidId(clubId) && isValidId(paymentId) && (
+          existing().uid == request.auth.uid ||
+          existing().clubOwnerUid == request.auth.uid ||
+          isClubStaffOrAdmin(clubId) ||
+          isPlatformAdmin()
+        );
+        allow list: if isSignedIn() && existing().clubId == clubId && (
+          existing().uid == request.auth.uid ||
+          existing().clubOwnerUid == request.auth.uid ||
+          isClubStaffOrAdmin(clubId) ||
+          (isClubCantina(clubId) && existing().kind in ['cantina', 'venta']) ||
+          isPlatformAdminEmail()
+        );
+        allow create: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(paymentId)
+          && clubExists(clubId)
+          && isValidPaymentRecord(incoming(), clubId, paymentId)
+          && incoming().createdAt == request.time
+          && (
+            isClubStaffOrAdmin(clubId) ||
+            (isClubCantina(clubId) && isCantinaPaymentData(incoming())) ||
+            (isClubMember(clubId) && incoming().uid == request.auth.uid
+              && incoming().kind == 'match_share' && incoming().method == 'mercadopago')
+          ));
+        allow update: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(paymentId)
+          && !incoming().diff(existing()).affectedKeys().hasOnly(['invoiceStatus', 'invoiceNumber'])
+          && isValidPaymentRecord(incoming(), clubId, paymentId)
+          && incoming().id == existing().id
+          && incoming().clubId == existing().clubId
+          && incoming().uid == existing().uid
+          && incoming().clubOwnerUid == existing().clubOwnerUid
+          && incoming().createdAt == existing().createdAt
+          && (
+            isPlatformAdmin() ||
+            isClubAdmin(clubId) ||
+            (existing().status == 'completed' && (isOwner(existing().uid) || isClubStaffOrAdmin(clubId)) && incoming().diff(existing()).affectedKeys().hasOnly(['status'])) ||
+            // Anular un cobro desde la caja: el encargado solo marca voided (el movimiento negativo va aparte)
+            (isClubStaffOrAdmin(clubId) && incoming().voided == true && incoming().diff(existing()).affectedKeys().hasOnly(['voided']))
+          ));
+        // Libro de ventas: el encargado marca la factura (emitida con su número, o no corresponde). Nada más.
+        allow update: if canWriteClub(clubId) && (
+          isValidId(clubId) && isValidId(paymentId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['invoiceStatus', 'invoiceNumber'])
+          && incoming().invoiceStatus in ['pendiente', 'emitida', 'no_corresponde']
+          && (!('invoiceNumber' in incoming()) || (incoming().invoiceNumber is string && incoming().invoiceNumber.size() <= 40))
+          && isClubStaffOrAdmin(clubId));
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isSignedIn() && isValidId(clubId) && isValidId(notificationId) && (
+          existing().recipientUid == request.auth.uid ||
+          isClubStaffOrAdmin(clubId) ||
+          isPlatformAdmin()
+        );
+        allow list: if isSignedIn() && existing().clubId == clubId && (
+          existing().recipientUid == request.auth.uid ||
+          isPlatformAdminEmail()
+        );
+        allow create: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(notificationId)
+          && clubExists(clubId)
+          && isClubMember(clubId)
+          && isValidNotificationItem(incoming(), clubId, notificationId)
+          && incoming().createdAt == request.time);
+        allow update: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(notificationId)
+          && isValidNotificationItem(incoming(), clubId, notificationId)
+          && incoming().id == existing().id
+          && incoming().clubId == existing().clubId
+          && incoming().recipientUid == existing().recipientUid
+          && incoming().createdAt == existing().createdAt
+          && (
+            isPlatformAdmin() ||
+            (isOwner(existing().recipientUid) && incoming().diff(existing()).affectedKeys().hasOnly(['read']))
+          ));
+      }
+
+      match /matchResults/{resultId} {
+        allow get: if isSignedIn() && isValidId(clubId) && isValidId(resultId);
+        allow list: if isSignedIn() && existing().clubId == clubId;
+        allow create: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(resultId)
+          && clubExists(clubId)
+          && incoming().clubId == clubId
+          && incoming().uid == request.auth.uid
+          && isValidPlayerMatchResult(incoming(), request.auth.uid, resultId)
+          && incoming().createdAt == request.time);
+        allow delete: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(resultId)
+          && (existing().uid == request.auth.uid || isClubAdmin(clubId) || isPlatformAdmin()));
+      }
+
+      // ---------------------------------------------------------------------
+      // Caja, cantina, turnos fijos, informe y migración
+      // (especificación: docs/especificacion-informe-caja-cantina-migracion.md)
+      // ---------------------------------------------------------------------
+
+      match /products/{productId} {
+        allow read: if isClubMember(clubId) || isPlatformAdmin();
+        allow create, update: if canWriteClub(clubId) && (
+          isValidId(clubId) && isValidId(productId)
+          && (isClubStaffOrAdmin(clubId) || isPlatformAdmin())
+          && incoming().clubId == clubId && incoming().id == productId
+          && incoming().keys().hasOnly(['id', 'clubId', 'name', 'price', 'stock', 'minStock', 'active', 'order', 'icon', 'photoUrl', 'catalogId', 'where', 'createdAt', 'updatedAt'])
+          && (!('where' in incoming()) || incoming().where in ['ambos', 'cantina', 'mostrador'])
+          && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 60
+          && incoming().price is number && incoming().price >= 0 && incoming().price <= 50000
+          && (incoming().stock == null || incoming().stock is int)
+          && incoming().active is bool);
+        // La cantina descuenta stock al vender (solo el stock, nada más del producto)
+        allow update: if canWriteClub(clubId) && (
+          isValidId(clubId) && isValidId(productId) && isClubCantina(clubId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt'])
+          && (incoming().stock == null || incoming().stock is int));
+      }
+
+      match /consumptions/{consumptionId} {
+        allow get: if isSignedIn() && (
+          request.auth.uid in existing().participantUids ||
+          isClubCantina(clubId) || isPlatformAdmin()
+        );
+        // El jugador lista lo suyo (consulta con array-contains); el mostrador, todo
+        allow list: if isSignedIn() && existing().clubId == clubId && (
+          request.auth.uid in existing().participantUids ||
+          isClubCantina(clubId) || isPlatformAdmin()
+        );
+        allow create, update: if canWriteClub(clubId) && (
+          isValidId(clubId) && isValidId(consumptionId)
+          && (isClubCantina(clubId) || isPlatformAdmin())
+          && incoming().clubId == clubId && incoming().id == consumptionId
+          && incoming().keys().hasOnly(['id', 'clubId', 'productId', 'productName', 'unitPrice', 'qty', 'total', 'bookingId', 'date',
+            'shared', 'forUid', 'forName', 'participantUids', 'participantNames', 'paidUids', 'status', 'createdByUid', 'createdAt', 'updatedAt'])
+          && incoming().status in ['pending', 'paid', 'voided']
+          && incoming().total is number && incoming().total >= 0 && incoming().total <= 100000
+          && incoming().participantUids is list && incoming().participantUids.size() <= 8);
+      }
+
+      match /cashDays/{day} {
+        allow read: if isClubCantina(clubId) || isPlatformAdmin();
+        allow create: if canWriteClub(clubId) && (
+          (isClubStaffOrAdmin(clubId) || isPlatformAdmin())
+          && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && incoming().clubId == clubId && incoming().id == day && incoming().status == 'open');
+        // Cerrar la caja: una vez cerrada, solo el dueño o administrador la corrige
+        allow update: if canWriteClub(clubId) && (
+          incoming().clubId == clubId && incoming().id == day && (
+          isClubAdmin(clubId) || isPlatformAdmin() ||
+          (isClubStaffOrAdmin(clubId) && existing().status == 'open')
+        ));
+      }
+
+      match /fixedBookings/{fixedId} {
+        allow read: if isClubStaffOrAdmin(clubId) || isPlatformAdmin()
+          || (isSignedIn() && existing().holderUid == request.auth.uid);
+        allow create, update: if canWriteClub(clubId) && (
+          isValidId(clubId) && isValidId(fixedId)
+          && (isClubStaffOrAdmin(clubId) || isPlatformAdmin())
+          && incoming().clubId == clubId && incoming().id == fixedId
+          && incoming().dayOfWeek is int && incoming().dayOfWeek >= 0 && incoming().dayOfWeek <= 6
+          && incoming().bookingIds is list && incoming().bookingIds.size() <= 30);
+      }
+
+      // Foto del informe del mes: la guarda el servidor el día 1
+      match /monthlyReports/{month} {
+        allow read: if isClubAdmin(clubId) || isPlatformAdmin();
+        allow write: if false;
+      }
+
+      // Pedidos para sumarse a un club con "Solo mis jugadores" (17/11): solo los escribe el servidor.
+      match /joinRequests/{requestUid} {
+        allow get: if isSignedIn() && isValidId(clubId) && isValidId(requestUid)
+          && (request.auth.uid == requestUid || isClubStaffOrAdmin(clubId));
+        allow list: if isClubStaffOrAdmin(clubId);
+        allow write: if false;
+      }
+
+      // Registro de cada migración (con el permiso del club, ley 18.331): solo el script con Admin SDK
+      match /migrations/{migrationId} {
+        allow read: if isClubAdmin(clubId) || isPlatformAdmin();
+        allow write: if false;
+      }
+
+      // "Falta uno": solo las escribe el servidor (Cloud Functions). El celular solo lee.
+      match /fillSearches/{searchId} {
+        allow get: if isSignedIn() && isValidId(clubId) && isValidId(searchId);
+        allow list: if isSignedIn() && existing().clubId == clubId;
+        allow write: if false;
+      }
+
+      // Modo invitados (etapa 6b): amigos que un socio autorizó. Los ve el club, el invitado y quien lo invitó.
+      match /guestPasses/{guestId} {
+        allow get, list: if isSignedIn() && existing().clubId == clubId
+          && (existing().uid == request.auth.uid || existing().invitedBy == request.auth.uid || isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+      match /fillInvites/{inviteId} {
+        allow get: if isSignedIn() && isValidId(clubId) && isValidId(inviteId)
+          && (existing().uid == request.auth.uid || isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow list: if isSignedIn() && existing().clubId == clubId
+          && (existing().uid == request.auth.uid || isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+
+      // Suplentes de guardia (etapa 4): solo los escribe el servidor; cada jugador lee las suyas, el club todas.
+      // Resultados (etapa 6a): los leen los 4 que jugaron y el club; los escribe solo el servidor.
+      match /gameResults/{resultId} {
+        allow get, list: if isSignedIn() && existing().clubId == clubId
+          && (request.auth.uid in existing().playerUids || isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+      // Sugerencias de categoría: solo el club (el jugador nunca ve la sugerencia, solo el cambio).
+      match /categorySuggestions/{suggestionId} {
+        allow get, list: if isSignedIn() && isValidId(clubId) && (isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+      // Pareja fija sin torneo (20/11/2026): la leen solo los dos de la pareja; la escribe solo el servidor.
+      match /fixedPairs/{pairId} {
+        allow get: if isSignedIn() && isValidId(clubId) && isValidId(pairId)
+          && request.auth.uid in existing().uids;
+        allow list: if isSignedIn() && request.auth.uid in existing().uids;
+        allow write: if false;
+      }
+
+      match /standbys/{standbyId} {
+        allow get: if isSignedIn() && isValidId(clubId) && isValidId(standbyId)
+          && (existing().uid == request.auth.uid || isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow list: if isSignedIn() && existing().clubId == clubId
+          && (existing().uid == request.auth.uid || isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+
+      // Turnos recuperados (los cuenta el reloj de Falta uno; los lee el informe del mes)
+      match /recoveries/{recoveryId} {
+        allow get, list: if isSignedIn() && isValidId(clubId) && (isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+
+      // "Llenar turnos libres": registro de cada revisión (9:00, 14:00 o "Revisar ahora"). Solo el servidor.
+      match /autoFillRuns/{runId} {
+        allow get, list: if isSignedIn() && isValidId(clubId) && (isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+
+      // Agente y demo comercial (03/12/2026): decisiones, indicadores, registro "En vivo" y config de la demo.
+      // Solo los escribe el servidor; los lee el personal del club o la plataforma. Los candados de reservas
+      // (slotLocks) no los lee nadie desde la app.
+      match /agentDecisions/{decisionId} {
+        allow get, list: if isSignedIn() && isValidId(clubId) && (isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+      match /kpis/{kpiId} {
+        allow get, list: if isSignedIn() && isValidId(clubId) && (isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+      match /demoFeed/{itemId} {
+        allow get, list: if isSignedIn() && isValidId(clubId) && (isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+      match /demo/{docId} {
+        allow get, list: if isSignedIn() && isValidId(clubId) && (isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+      match /slotLocks/{lockId} {
+        allow read, write: if false;
+      }
+
+      // ---------- Clientes, cuponeras, saldo y ventas (especificación clientes-ventas-kpis) ----------
+      // La ficha es del club (responsable, ley 18.331). La ve y la escribe el personal del club.
+      // El jugador ve solo su propia ficha (la unida a su cuenta) para su saldo a favor.
+      match /clients/{clientId} {
+        allow get: if isSignedIn() && (
+          isClubCantina(clubId) || isPlatformAdmin() || existing().uid == request.auth.uid
+        );
+        allow list: if isSignedIn() && (
+          isClubCantina(clubId) || isPlatformAdmin() || existing().uid == request.auth.uid
+        );
+        allow create, update: if canWriteClub(clubId) && (
+          isValidId(clubId) && isValidId(clientId)
+          && (isClubCantina(clubId) || isPlatformAdmin())
+          && incoming().clubId == clubId && incoming().id == clientId
+          && incoming().keys().hasOnly(['id', 'clubId', 'name', 'phone', 'noPhone', 'email', 'category', 'uid', 'linkedBy', 'linkedAtISO',
+            'origin', 'createdByUid', 'createdByName', 'createdOn', 'noticeGiven', 'acceptsNews', 'rut', 'businessName', 'note',
+            'balance', 'status', 'mergedInto', 'reviewDuplicate', 'erased', 'invitedAtISO', 'createdAt', 'updatedAt'])
+          && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 80
+          && incoming().phone is string && (incoming().phone == '' || incoming().phone.matches('^\\+[0-9]{8,15}$'))
+          && incoming().email is string && incoming().email.size() <= 120
+          && incoming().note is string && incoming().note.size() <= 200
+          && incoming().balance is number && incoming().balance >= 0 && incoming().balance <= 200000
+          && incoming().status in ['active', 'archived']
+          && incoming().origin in ['app', 'mostrador', 'telefono', 'migracion', 'falta_uno', 'torneo']
+          && (incoming().uid == '' || isValidId(incoming().uid))
+          // Unir la ficha a una cuenta de la app: solo a alguien que es jugador del club
+          && (incoming().uid == '' || (resource != null && incoming().uid == resource.data.uid) || membershipExists(clubId, incoming().uid)));
+        // No se borran: se archivan o se borran los datos personales (erased)
+        allow delete: if false;
+      }
+
+      // Cuponeras que arma el club: las ve cualquiera del club, las arma el dueño o administrador
+      match /packTypes/{packTypeId} {
+        allow read: if isClubMember(clubId) || isPlatformAdmin();
+        allow create, update: if canWriteClub(clubId) && (
+          isValidId(clubId) && isValidId(packTypeId)
+          && (isClubAdmin(clubId) || isPlatformAdmin())
+          && incoming().clubId == clubId && incoming().id == packTypeId
+          && incoming().keys().hasOnly(['id', 'clubId', 'name', 'price', 'uses', 'unit', 'validity', 'days', 'active', 'order', 'createdAt', 'updatedAt'])
+          && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 60
+          && incoming().price is number && incoming().price > 0 && incoming().price <= 200000
+          && incoming().uses is int && incoming().uses >= 1 && incoming().uses <= 100
+          && incoming().days is int && incoming().days >= 1 && incoming().days <= 730
+          && incoming().unit in ['parte', 'turno']
+          && incoming().validity in ['todos', 'valle', 'semana']
+          && incoming().active is bool);
+        allow delete: if false;
+      }
+
+      // Cuponeras vendidas: el jugador ve las suyas (uid de su cuenta)
+      match /clientPacks/{packId} {
+        allow get: if isSignedIn() && (isClubCantina(clubId) || isPlatformAdmin() || existing().uid == request.auth.uid);
+        allow list: if isSignedIn() && (
+          isClubCantina(clubId) || isPlatformAdmin() || existing().uid == request.auth.uid
+        );
+        allow create, update: if canWriteClub(clubId) && (
+          isValidId(clubId) && isValidId(packId)
+          && (isClubStaffOrAdmin(clubId) || isPlatformAdmin())
+          && incoming().clubId == clubId && incoming().id == packId
+          && isValidId(incoming().clientId)
+          && incoming().usesLeft is int && incoming().usesLeft >= 0 && incoming().usesLeft <= incoming().usesTotal
+          && incoming().status in ['active', 'voided']
+          && incoming().uses is list && incoming().uses.size() <= 100
+          // Los pases de las billeteras los anota solo el servidor.
+          && (request.method == 'create' ? !('wallet' in incoming()) : incoming().get('wallet', null) == existing().get('wallet', null)));
+        allow delete: if false;
+      }
+
+      // Libro de ventas: lo que se vendió, a quién y de qué rubro. Solo el personal del club.
+      match /sales/{saleId} {
+        allow read: if isClubStaffOrAdmin(clubId) || isPlatformAdmin()
+          || (isClubCantina(clubId) && existing().rubro in ['cantina', 'alquiler', 'otros']);
+        allow create: if canWriteClub(clubId) && (
+          isValidId(clubId) && isValidId(saleId)
+          && (isClubStaffOrAdmin(clubId) || isPlatformAdmin()
+            || (isClubCantina(clubId) && incoming().rubro in ['cantina', 'alquiler', 'otros']))
+          && incoming().clubId == clubId && incoming().id == saleId
+          && incoming().rubro in ['cancha', 'cantina', 'cuponeras', 'saldo', 'clases', 'torneos', 'alquiler', 'otros']
+          && incoming().method in ['efectivo', 'transferencia', 'debito_club', 'mercadopago', 'cuponera', 'saldo', 'cuenta']
+          && incoming().amount is number && incoming().amount >= 0 && incoming().amount <= 200000
+          && incoming().status == 'vigente');
+        // Cobrar lo que quedó a cuenta o anular (nunca se borra)
+        allow update: if canWriteClub(clubId) && (
+          (isClubStaffOrAdmin(clubId) || isPlatformAdmin()
+            || (isClubCantina(clubId) && existing().rubro in ['cantina', 'alquiler', 'otros']))
+          && incoming().id == existing().id && incoming().clubId == existing().clubId
+          && incoming().amount == existing().amount && incoming().rubro == existing().rubro
+          && incoming().diff(existing()).affectedKeys().hasOnly(['paid', 'paymentId', 'status', 'voidReason', 'updatedAt']));
+        allow delete: if false;
+      }
+
+      // Quién bajó una planilla con datos personales: lo ve el dueño; nadie lo cambia
+      match /exportLogs/{logId} {
+        allow read: if isClubAdmin(clubId) || isPlatformAdmin();
+        allow create: if canWriteClub(clubId) && (
+          (isClubStaffOrAdmin(clubId) || isPlatformAdmin())
+          && incoming().clubId == clubId && incoming().id == logId
+          && incoming().byUid == request.auth.uid
+          && incoming().kind in ['clientes', 'movimientos', 'libro', 'datos_persona']);
+        allow update, delete: if false;
+      }
+
+      match /waitlist/{waitlistId} {
+        allow get: if isSignedIn() && isValidId(clubId) && isValidId(waitlistId);
+        allow list: if isSignedIn() && existing().clubId == clubId;
+        allow create: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(waitlistId)
+          && clubExists(clubId)
+          && isClubMember(clubId)
+          && isValidCourtWaitlistEntry(incoming(), clubId, waitlistId)
+          && incoming().uid == request.auth.uid
+          && incoming().status == 'waiting'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time);
+        allow update: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(waitlistId)
+          && isValidCourtWaitlistEntry(incoming(), clubId, waitlistId)
+          && incoming().id == existing().id
+          && incoming().clubId == existing().clubId
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isPlatformAdmin() ||
+            isClubAdmin(clubId) ||
+            (isOwner(existing().uid) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            (isClubMember(clubId) && existing().status == 'waiting' && incoming().status == 'notified'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+          ));
+        allow delete: if canWriteClub(clubId) && (
+          isEmailVerified() && isValidId(clubId) && isValidId(waitlistId)
+          && (isOwner(existing().uid) || isClubAdmin(clubId) || isPlatformAdmin()));
+      }
+    }
+  }
+}

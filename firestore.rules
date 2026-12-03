@@ -530,6 +530,15 @@ service cloud.firestore {
       allow delete: if isPlatformAdmin() && isValidId(uid);
     }
 
+    // demo/meta (uids sembrados de la demo, entre ellos uids.plataforma): es una FUENTE DE AUTORIZACIÓN para
+    // `esPlataforma` del servidor y de la app (auditoría 03/12/2026). Se puede leer con sesión; nadie la escribe
+    // desde el celular (la escriben la carga con el Admin SDK o el servidor). Igual que admins/{uid}: si un usuario
+    // común pudiera escribirla, podría darse el rol de plataforma.
+    match /demo/{docId} {
+      allow get: if isSignedIn() && docId == 'meta';
+      allow list, write: if false;
+    }
+
     match /users/{uid} {
       allow get: if isSignedIn() && isValidId(uid) && (isOwner(uid) || isPlatformAdmin());
       // Registro (16/11/2026): el jugador arma su perfil antes de confirmar el mail.
