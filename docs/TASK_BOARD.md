@@ -7,6 +7,7 @@ estado acá en su propio PR y anota en HANDOFF.md. Una tarea = una rama = un PR 
 
 | Id | Tarea | Dueño | Prio | Depende de | Estado |
 |---|---|---|---|---|---|
+| T-38 | Separar el desarrollo odontológico de Armá Partido, conservarlo con historial y handoff propios, verificar integración actual y registrar la vuelta a la demo del club (`PROJECT_SCOPE.md`, D-11: teléfono + escritorio) | CX | P0 | — | en PR #5; separación y verificación realizadas, sin merge |
 | T-00 | Arreglar `scripts/test-caja.ts` (busca `demo_rec_7`, el anulado es `demo_rec_9`; mejor buscar por `status`) | CX | P1 | — | pendiente |
 | T-01 | Crear `demo/integracion` desde d9thop y unir `4a3ata` (mails, funciones ya publicadas) y `a0m9wx` (contraste); resolver conflictos | CC | P0 | — | **hecho 03/12** (lint, tsc, build OK; 118/118) |
 | T-02 | Funciones de demo y `huecoSimular` solo con `DEMO_ENV=1` + `club.isDemo`; actuar por ficticios solo staff/plataforma en clubes demo | CX | P0 | T-05 | **hecho 03/12** (Claude Code; `requireDemoClub` + `DEMO_ENV`, AG11) |
@@ -22,7 +23,7 @@ estado acá en su propio PR y anota en HANDOFF.md. Una tarea = una rama = un PR 
 | T-11 | Push real en iPhone: clave VAPID (Firebase, gratis) en el build de demo, guía de instalación, prueba con Ber | CC + BER | P0 | — | pendiente |
 | T-12 | `timeScale` en plazos de búsqueda/tandas/respuesta solo en clubes demo | CX | P1 | T-02 | pendiente (no se hizo: la demo corre en tiempo real con demoras de 15–60 s) |
 | T-13 | Callables `demoConfigGuardar`, `demoEjecutar` (filtro por club en `runClock`), `demoCancelar` | CX | P0 | T-06 | **hecho 03/12** (Claude Code; sin timeScale) |
-| T-14 | PWA "app del club" para la Mac: manifiesto con `start_url=/?tab=staff` y nombre "Armá Partido Club" | CC | P1 | — | pendiente |
+| T-14 | PWA "app del club" para la Mac: manifiesto con `start_url=/?tab=staff` y nombre "Armá Partido Club", como instalación distinta de la app del teléfono (D-11); manifiestos/íconos válidos de Rambla en ambos casos | CC | P1 | — | pendiente; `index.html` apunta al manifiesto de Rambla, que todavía no existe en public/clubes |
 | T-15 | Reglas de la demo: pasar de "todo abierto" a las reglas del repo + excepciones demo (archivo en la Mac) | CC | P1 | T-05 | pendiente |
 | T-16 | Pruebas de emulador `agente.emulator.mjs` (AG1–AG5), `demo.emulator.mjs` (DV1–DV4), `reservas.emulator.mjs` (RC1–RC4), sumadas a `run-all.sh` | CX | P0 | T-03, T-08, T-09 | **hecho 03/12** (Claude Code; `agente.emulator.mjs` AG1–AG11 y `whatsapp.emulator.mjs` WA1–WA13 en `run-all.sh`) |
 | T-17 | Pantalla Centro de control (wireframe → OK de Ber → construir) | CC | P0 | T-13 | **hecho 03/12** (Claude Code; según la vista previa aprobada; velocidad x10/x60 no, depende de T-12) |
@@ -48,6 +49,7 @@ estado acá en su propio PR y anota en HANDOFF.md. Una tarea = una rama = un PR 
 | T-26 | "Hora de la demo" con saltos (+15 min / +1 h) solo para agente y centro de control | CX | P2 | T-12 | pendiente |
 
 ## Criterios de aceptación por tarea (resumen; los de la demo completa están en DEMO_PLAN §10)
+- **T-14/T-33, D-11**: instalar el jugador en el teléfono y Armá Partido Club en la computadora; ambas abren en el rol/entrada correctos, con manifiestos e íconos existentes. Confirmar/cancelar un turno desde una debe reflejarse en la otra sin duplicar. No reutilizar la app Consulta ni cambiar las demos existentes. Implementación del cliente a cargo de CC.
 - **Toda tarea**: `npm run check` y `cd functions && npm test` pasan; no se rompe ninguna prueba existente (118 de servidor + puras); textos en español de Uruguay; sin dependencias nuevas; contratos tocados documentados.
 - **T-03**: 50 intentos concurrentes de reservar la misma cancha-hora por caminos distintos (app, mostrador, agente, WhatsApp) dejan exactamente 1 reserva viva (RC1–RC4); un jugador no puede quedar en dos turnos que se pisan (RC5–RC6).
 - **T-29/T-30**: un "Me sumo" por WhatsApp y otro por la app al mismo tiempo para el último lugar → entra uno solo y los dos canales muestran lo mismo; La Gloria, obras y dentista siguen respondiendo igual (prueba con `wrangler dev --remote`).

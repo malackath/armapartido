@@ -5,6 +5,13 @@ recomendada (regla de Ber); Ber puede cambiarla y se actualiza acá.
 
 ## Producto y negocio (las decide Ber)
 
+### D-11 · 03/12/2026 · CONFIRMADA por Ber en este chat
+**Armá Partido debe tener app instalable en el teléfono y app instalable en el escritorio.** La primera es para
+el jugador; la segunda, “Armá Partido Club”, para dueño/encargado. Mismos datos y motor del entorno, dos entradas
+e instalaciones reconocibles, sin mezclar con Consulta. Conservar los roles y verificar sincronización real entre
+ambas. Completar T-14/T-33 y comprobar la instalación móvil/push con T-11/T-27 y el ensayo T-23/T-24. No autoriza
+publicación, cambios de infraestructura ni del número compartido. Detalle: PROJECT_SCOPE.md.
+
 ### D-01 · 03/12/2026 · CONFIRMADA por Ber (tarjeta, 03/12 01:23 UY)
 **La "IA" de la demo es el motor propio de Armá Partido, sin modelo de lenguaje pago.**
 Explicaciones con plantillas en español armadas con los números reales de cada decisión.

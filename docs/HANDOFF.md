@@ -63,6 +63,44 @@ No corrí pruebas de navegador (`verify-*.cjs`).
 staff/plataforma en clubes demo) o corregir el estado de T-02 en TASK_BOARD.
 **Siguiente para Claude Code:** sin cambios respecto de la entrada de PR #8.
 
+## 2026-12-03 06:10 (UY) · Codex · rama `codex/T-38-separacion-proyectos` · PR #5
+
+**Hecho:** por pedido de Ber, separación explícita de productos en `docs/PROJECT_SCOPE.md` y AGENTS.md.
+Consulta queda en su carpeta/repo local propios (`Agenda Pacientes`, rama `desarrollo`, commit `08203fc`), con
+HANDOFF independiente, sin remoto y con base/clave/copias ignoradas. No se copiaron código ni datos odontológicos
+a Armá Partido. Este trabajo vuelve a centrarse en la demo comercial de pádel.
+
+Referencias remotas actualizadas y base vigente `origin/demo/integracion` @ `4e1ab44`. PR #4 verificado como
+integrado; T-03b contrastada en los tres servicios del cliente. Existen Rambla, agente, virtuales, indicadores y
+centro de control: no rehacer T-05 a T-10 ni sus pantallas. PR #3 continúa abierto en borrador y no se tocó.
+
+Ber confirmó además teléfono + escritorio para Armá Partido (D-11): dos instalaciones sobre el mismo motor/datos,
+jugador en el teléfono y “Armá Partido Club” en la Mac. Se precisó T-14/T-33 y su aceptación sincronizada. Al
+contrastar instalación se encontró que `index.html` apunta a `/clubes/rambla/manifest.webmanifest`, aún ausente
+en public/clubes. Se registra la discrepancia y se deja la implementación al dueño del cliente; no se declara
+instalada la app de Rambla ni se modifica código de pantallas/manifiestos en esta tarea.
+
+**Pruebas:** `npm run lint` → OK · `npm run typecheck --prefix functions` → OK ·
+`npm run build --prefix functions` → OK · `node_modules/.bin/vite build` → OK (aviso conocido de bundle grande) ·
+`scripts/test-demo-agente.ts` → 41 OK · `scripts/test-conversacion.ts` → 12/12 OK ·
+`DEMO_ENV=1 npm test` en functions (Java y emuladores locales, proyecto `demo-armapartido`) → salida 0:
+suite completa aprobada, RC1–RC6 incluyendo 50 intentos, agente 11/11 y WhatsApp 15/15. Estas últimas pruebas
+ejecutan la lógica en emuladores; no usan el número ni envían mensajes. No hubo deploy ni cambios de servicios.
+La suite odontológica (31 pruebas) corresponde a su entrega anterior y no se atribuye a Armá Partido.
+
+**Contratos que cambiaron:** ninguno. Solo documentación y delimitación del alcance.
+
+**Quedó a medias / riesgos:** CURRENT_STATE.md y ARCHITECTURE.md conservan afirmaciones anteriores a T-03b y al
+agente; API_CONTRACTS §2.3 también sigue describiendo T-03b como futura. Contradicción registrada en PROJECT_SCOPE,
+sin reconstruir ni declarar ausentes esas funciones. `npm run check` todavía no existe (T-04), y la falla histórica
+de T-00 no se corrigió ni se volvió a ejecutar en esta revisión. El guion de navegador requiere horario 08–20 UY;
+no se ejecutó a las 06 h ni se alteró el reloj para aprobarlo. Nada de esta rama está publicado.
+
+**Siguiente para el otro agente:** Claude Code: T-14/T-33, manifiesto instalable “Armá Partido Club”; T-23/T-24,
+guion en dos navegadores dos veces de día; T-11/T-27, push al iPhone con Ber y autorización para configuración.
+Codex: revisión de cambios del agente/clock/fill y T-00/T-12/T-26 según prioridad. Mantener restricciones de no
+deploy, no main, no merge PR #3 y no tocar WhatsApp ni las demos existentes.
+
 ---
 
 ## 2026-12-03 05:00 (UY) · Claude Code · rama `demo/integracion` · sin PR (commits directos a la integración)
@@ -174,23 +212,6 @@ anotado. `club` no está reservado todavía como nombre de club (T-33).
 
 ---
 
-## 2026-12-03 01:40 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR #3 (borrador)
-
-**Hecho:** D-06 y D-07 confirmadas por Ber. D-07 publicada con su orden escrita: el menú de WhatsApp del 094 ya no
-ofrece la demo simulada "canchas" (Worker `correo-malackath`, versiones cd5dc70c y 48ddadcd con el mismo archivo;
-Ber lo probó desde su celular). Copia anterior en `CorreoMalackath/app/_a_borrar/antes-sin-canchas-20261203/`.
-Ber aprobó la vista previa del centro de control (T-17).
-
-**Pruebas:** sin cambios de código en Armá Partido. Worker: `/` → 200, `/api/resumen` → 401.
-
-**Contratos que cambiaron:** ninguno.
-
-**Quedó a medias / riesgos:** el perfil real de Armá Partido en WhatsApp vuelve al menú con T-29/T-30.
-
-**Siguiente para Codex:** sin cambios (T-03 primero). **Siguiente para Claude Code:** T-01, T-04, T-11/T-27; T-17 cuando esté T-13.
-
----
-
 ## 2026-12-03 01:45 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR #3 (borrador)
 
 **Hecho:** Ber confirmó D-01 (motor propio) y D-02 (Club Rambla Pádel) y sumó requisitos. Auditoría de solo lectura
@@ -208,6 +229,23 @@ hoy contesta en el 094 es simulada (IA con clubes inventados). El cupo gratis de
 
 **Siguiente para Codex:** T-03 primero (candado + choques), después T-05 → T-06/T-31 → T-07 → T-08/T-09 → T-28.
 **Siguiente para Claude Code:** boceto del centro de control para Ber (hecho en esta sesión), T-01, T-11/T-27.
+
+---
+
+## 2026-12-03 01:40 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR #3 (borrador)
+
+**Hecho:** D-06 y D-07 confirmadas por Ber. D-07 publicada con su orden escrita: el menú de WhatsApp del 094 ya no
+ofrece la demo simulada "canchas" (Worker `correo-malackath`, versiones cd5dc70c y 48ddadcd con el mismo archivo;
+Ber lo probó desde su celular). Copia anterior en `CorreoMalackath/app/_a_borrar/antes-sin-canchas-20261203/`.
+Ber aprobó la vista previa del centro de control (T-17).
+
+**Pruebas:** sin cambios de código en Armá Partido. Worker: `/` → 200, `/api/resumen` → 401.
+
+**Contratos que cambiaron:** ninguno.
+
+**Quedó a medias / riesgos:** el perfil real de Armá Partido en WhatsApp vuelve al menú con T-29/T-30.
+
+**Siguiente para Codex:** sin cambios (T-03 primero). **Siguiente para Claude Code:** T-01, T-04, T-11/T-27; T-17 cuando esté T-13.
 
 ---
 
