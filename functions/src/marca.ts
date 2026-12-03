@@ -19,15 +19,23 @@ import { db } from './admin';
 const ESQ: MarcaEsquinas[] = ['rectas', 'medias', 'redondas'];
 const FUENTES_OK = new Set<string>(FUENTES);
 
-/** Cuentas de la plataforma: admins/{uid} o el mail del dueño. En la demo, también la cuenta "Equipo". */
+/**
+ * Cuentas de la plataforma: admins/{uid} o el mail del dueño CONFIRMADO. En la demo, también la cuenta "Equipo"
+ * (plataforma@demo.armapartido.com), que no tiene el mail confirmado: por eso solo vale si es la misma cuenta que
+ * sembró la demo (demo/meta.uids.plataforma), no cualquiera que se registre con ese mail.
+ * Antes (hasta 03/12/2026) en la demo y en los emuladores no se pedía el mail confirmado para ninguno de los dos mails:
+ * una cuenta nueva con bernardo@awalabs.com sin confirmar era "plataforma" (auditoría de accesos, docs/HANDOFF.md).
+ */
 export async function esPlataforma(req: CallableRequest): Promise<boolean> {
   const uid = req.auth?.uid;
   if (!uid) return false;
   const email = String(req.auth?.token?.email || '').toLowerCase();
+  if (email === 'bernardo@awalabs.com' && req.auth?.token?.email_verified === true) return true;
   const demo = process.env.GCLOUD_PROJECT === 'armapartido-demo' || process.env.FUNCTIONS_EMULATOR === 'true';
-  const verificado = req.auth?.token?.email_verified === true || demo;
-  const mails = ['bernardo@awalabs.com', ...(demo ? ['plataforma@demo.armapartido.com'] : [])];
-  if (verificado && mails.includes(email)) return true;
+  if (demo && email === 'plataforma@demo.armapartido.com') {
+    const sembrada = (await db.doc('demo/meta').get()).get('uids.plataforma');
+    if (typeof sembrada === 'string' && sembrada === uid) return true;
+  }
   return (await db.doc(`admins/${uid}`).get()).exists;
 }
 

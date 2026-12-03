@@ -125,6 +125,24 @@ Si el puente con el Worker no está configurado, el aviso por WhatsApp no se man
 El agente de Rambla revisa de 8 a 21; el turno de las 21:30 queda para los pedidos de los jugadores. El escenario base
 deja la Cancha 2 a las 21:30 libre para que "quiero jugar hoy a la noche" abra un partido nuevo (escenario 1).
 
+### T-D17 · 03/12/2026 · "Plataforma" solo con mail confirmado o la cuenta sembrada de la demo
+`esPlataforma` (functions/src/marca.ts) es la única prueba de "dueño de la plataforma" en el servidor (también la usa
+`mailPrueba`). Vale `admins/{uid}`, `bernardo@awalabs.com` con el mail CONFIRMADO, o en la demo/emuladores
+`plataforma@demo.armapartido.com` solo si su uid es `demo/meta.uids.plataforma`. Antes, en la demo cualquiera que
+creara una cuenta con el mail de la plataforma sin confirmarlo pasaba por plataforma (auditoría de accesos, HANDOFF 03/12).
+
+**Corrección del 03/12 (revisión de Ber del PR #13):** la app usa la MISMA regla (`esPlataformaCliente` en
+`src/lib/plataforma.ts`, lecturas en `src/services/plataformaService.ts`): ya no alcanza con ser una cuenta
+`@demo.armapartido.com` en DEMO_MODE. La cuenta Equipo ve Plataforma solo si su uid es el sembrado; el mail de Equipo
+nunca entra por la lista `VITE_PLATFORM_OWNER_EMAILS`; un mail de la lista entra solo confirmado; `admins/{uid}` entra.
+
+**De qué depende la seguridad (importante):** `esPlataforma` confía en dos documentos, `admins/{uid}` y `demo/meta`.
+Si un usuario común puede escribir cualquiera de los dos, puede darse el rol de plataforma (crear su `admins/{uid}`
+o poner su uid en `demo/meta.uids.plataforma`). `firestore.rules` los cierra (admins: solo plataforma con mail
+confirmado; `demo/{docId}`: solo lectura con sesión, nadie escribe desde el celular) y la propuesta del PR #11 también.
+**Las reglas publicadas en `armapartido-demo` son abiertas** (cualquiera con sesión escribe todo): ahí el PR #13 solo
+NO resuelve el riesgo. Hace falta además publicar reglas que cierren esas dos fuentes (PR #11), con orden de Ber.
+
 ## Decisiones anteriores que siguen vigentes (resumen; detalle en CLAUDE.md y project files)
 - Categoría 1ra a 7ma, sin decimales en la UI; "cancha", nunca "pista"; sin afiliaciones FIP/AAP.
 - Reserva gratis y se paga en el club; Mercado Pago opcional por club (hoy simulado).

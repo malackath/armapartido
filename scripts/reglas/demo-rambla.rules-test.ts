@@ -63,6 +63,8 @@ const cuentas: Record<string, { uid: string; token?: Record<string, unknown> }> 
   'Cantina (Romina)': { uid: uids.cantina, token: { email: 'cantina@demo.armapartido.com', email_verified: false } },
   'Dueña (Sofía)': { uid: uids.dueno, token: { email: 'dueno@demo.armapartido.com', email_verified: false } },
   'Plataforma (Equipo)': { uid: uids.plataforma, token: { email: 'plataforma@demo.armapartido.com', email_verified: false } },
+  // Otra cuenta con el mail de Equipo y un uid que demo/meta no nombra (= cuenta nueva con ese mail; T-D17, PR #13).
+  'Mail de Equipo, otro uid': { uid: 'u_equipo_falso', token: { email: 'plataforma@demo.armapartido.com', email_verified: false } },
 };
 
 type Caso = { rol: keyof typeof cuentas; zona: string; que: string; esperado: boolean; run: (db: Firestore) => Promise<unknown> };
@@ -151,6 +153,16 @@ const casos: Caso[] = [
   { rol: 'Plataforma (Equipo)', zona: 'Jacarandás', que: 'Cambiar el precio base', esperado: no, run: (db) => updateDoc(doc(db, `clubs/${J}`), upd({ basePrice: 1 })) },
   { rol: 'Plataforma (Equipo)', zona: 'Otra persona', que: 'Leer el perfil de Martín', esperado: no, run: (db) => getDoc(doc(db, `users/${uids.jugador}`)) },
 
+  // --- Fuentes de autorización de esPlataforma: admins/{uid} y demo/meta (PR #13, T-D17) ---
+  { rol: 'Plataforma (Equipo)', zona: 'Plataforma', que: 'Listar datos privados de un jugador (solo lectura de plataforma, uid sembrado)', esperado: sí, run: (db) => getDocs(collection(db, `users/${uids.jugador}/private`)) },
+  { rol: 'Mail de Equipo, otro uid', zona: 'Plataforma', que: 'Listar datos privados de un jugador (mismo mail, uid no sembrado)', esperado: no, run: (db) => getDocs(collection(db, `users/${uids.jugador}/private`)) },
+  { rol: 'Jugador (Martín)', zona: 'Plataforma', que: 'Leer demo/meta (la app la usa para la cuenta Equipo)', esperado: sí, run: (db) => getDoc(doc(db, 'demo/meta')) },
+  { rol: 'Jugador (Martín)', zona: 'Plataforma', que: 'Crearse su marcador admins/{uid}', esperado: no, run: (db) => setDoc(doc(db, `admins/${uids.jugador}`), { uid: uids.jugador, createdAt: serverTimestamp() }) },
+  { rol: 'Jugador (Martín)', zona: 'Plataforma', que: 'Poner su uid en demo/meta.uids.plataforma', esperado: no, run: (db) => updateDoc(doc(db, 'demo/meta'), { 'uids.plataforma': uids.jugador }) },
+  { rol: 'Mail de Equipo, otro uid', zona: 'Plataforma', que: 'Poner su uid en demo/meta.uids.plataforma', esperado: no, run: (db) => updateDoc(doc(db, 'demo/meta'), { 'uids.plataforma': 'u_equipo_falso' }) },
+  { rol: 'Plataforma (Equipo)', zona: 'Plataforma', que: 'Escribir demo/meta (la escribe solo la carga o el servidor)', esperado: no, run: (db) => updateDoc(doc(db, 'demo/meta'), { refreshingAt: serverTimestamp() }) },
+  { rol: 'Plataforma (Equipo)', zona: 'Plataforma', que: 'Crearse un marcador admins/{uid} (su clave es pública)', esperado: no, run: (db) => setDoc(doc(db, `admins/${uids.plataforma}`), { uid: uids.plataforma, createdAt: serverTimestamp() }) },
+
   // --- Destructivos al final (en "hoy" cambian los datos) ---
   { rol: 'Jugador (Martín)', zona: 'Jacarandás', que: 'Borrar una cancha', esperado: no, run: (db) => deleteDoc(doc(db, jCourt.path)) },
   { rol: 'Cuenta nueva sin confirmar', zona: 'Jacarandás', que: 'Borrar el club entero', esperado: no, run: (db) => deleteDoc(doc(db, `clubs/${J}`)) },
@@ -166,6 +178,8 @@ async function seed(env: RulesTestEnvironment) {
       await b.commit();
     }
     // El Club Rambla y los de muestra con sus campos de club (createdAt/updatedAt como en la demo).
+    // demo/meta como la deja scripts/seed-demo.ts (fuente de autorización de la cuenta Equipo).
+    await setDoc(doc(db, 'demo/meta'), { uids, resetAt: ts });
   });
 }
 

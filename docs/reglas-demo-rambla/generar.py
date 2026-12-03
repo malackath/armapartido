@@ -35,8 +35,11 @@ swap("""    function isEmailVerified() {
 
     // La cuenta "Equipo Armá Partido" de la demo LISTA lo que lista la plataforma, pero no escribe nada
     // (su clave es pública). Lo que hace la plataforma en la demo (revisar marcas, etc.) pasa por el servidor.
+    // Igual que esPlataforma del servidor y de la app (T-D17, PR #13): además del mail, su uid tiene que ser el
+    // sembrado en demo/meta.uids.plataforma. demo/meta no se escribe desde la app (match /demo/{docId}).
     function isDemoPlatformViewer() {
-      return isSignedIn() && request.auth.token.get('email', '') == 'plataforma@demo.armapartido.com';
+      return isSignedIn() && request.auth.token.get('email', '') == 'plataforma@demo.armapartido.com'
+        && get(/databases/$(database)/documents/demo/meta).data.get('uids', {}).get('plataforma', '') == request.auth.uid;
     }
 
     // Clubes de muestra que no se tocan desde la app (Los Jacarandás intacto).

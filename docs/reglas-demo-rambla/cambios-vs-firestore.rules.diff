@@ -1,5 +1,5 @@
 diff --git a/firestore.rules b/docs/reglas-demo-rambla/firestore.demo.rules
-index 4b899cc..44db78a 100644
+index 8464f6b..6019fa4 100644
 --- a/firestore.rules
 +++ b/docs/reglas-demo-rambla/firestore.demo.rules
 @@ -1,4 +1,7 @@
@@ -10,7 +10,7 @@ index 4b899cc..44db78a 100644
  
  service cloud.firestore {
    match /databases/{database}/documents {
-@@ -28,22 +31,49 @@ service cloud.firestore {
+@@ -28,22 +31,52 @@ service cloud.firestore {
      }
  
      function isEmailVerified() {
@@ -32,8 +32,11 @@ index 4b899cc..44db78a 100644
 +
 +    // La cuenta "Equipo Armá Partido" de la demo LISTA lo que lista la plataforma, pero no escribe nada
 +    // (su clave es pública). Lo que hace la plataforma en la demo (revisar marcas, etc.) pasa por el servidor.
++    // Igual que esPlataforma del servidor y de la app (T-D17, PR #13): además del mail, su uid tiene que ser el
++    // sembrado en demo/meta.uids.plataforma. demo/meta no se escribe desde la app (match /demo/{docId}).
 +    function isDemoPlatformViewer() {
-+      return isSignedIn() && request.auth.token.get('email', '') == 'plataforma@demo.armapartido.com';
++      return isSignedIn() && request.auth.token.get('email', '') == 'plataforma@demo.armapartido.com'
++        && get(/databases/$(database)/documents/demo/meta).data.get('uids', {}).get('plataforma', '') == request.auth.uid;
 +    }
 +
 +    // Clubes de muestra que no se tocan desde la app (Los Jacarandás intacto).
@@ -66,7 +69,7 @@ index 4b899cc..44db78a 100644
      }
  
      function clubExists(clubId) {
-@@ -55,7 +85,20 @@ service cloud.firestore {
+@@ -55,7 +88,20 @@ service cloud.firestore {
      }
  
      function isClubOwner(clubId) {
@@ -88,7 +91,7 @@ index 4b899cc..44db78a 100644
      }
  
      function membershipExists(clubId, uid) {
-@@ -67,26 +110,16 @@ service cloud.firestore {
+@@ -67,26 +113,16 @@ service cloud.firestore {
      }
  
      function isClubAdmin(clubId) {
@@ -118,7 +121,7 @@ index 4b899cc..44db78a 100644
      }
  
      // Cobro que puede hacer la cantina: solo cantina, alquiler u otros (nada de canchas, cuponeras ni saldo).
-@@ -96,10 +129,7 @@ service cloud.firestore {
+@@ -96,10 +132,7 @@ service cloud.firestore {
      }
  
      function isClubMember(clubId) {
@@ -130,7 +133,7 @@ index 4b899cc..44db78a 100644
      }
  
      // -------------------------------------------------------------------------
-@@ -172,6 +202,8 @@ service cloud.firestore {
+@@ -172,6 +205,8 @@ service cloud.firestore {
            // Marca del club (17/11/2026): las escribe solo el servidor (functions/src/marca.ts);
            // el club no las puede tocar porque no están en la lista de campos del admin.
            'paquete', 'marca', 'marcaPendiente', 'marcaRechazo', 'marcaAlta',
@@ -139,7 +142,7 @@ index 4b899cc..44db78a 100644
            'active', 'createdAt', 'updatedAt'
          ])
          && (!('joinPolicy' in data) || data.joinPolicy in ['abierto', 'solo_clientes'])
-@@ -623,12 +655,14 @@ service cloud.firestore {
+@@ -632,12 +667,14 @@ service cloud.firestore {
          existing().ownerUid == request.auth.uid ||
          isPlatformAdminEmail()
        );
@@ -157,7 +160,7 @@ index 4b899cc..44db78a 100644
          && isValidClub(incoming(), clubId)
          && incoming().id == existing().id
          && incoming().ownerUid == existing().ownerUid
-@@ -643,18 +677,20 @@ service cloud.firestore {
+@@ -652,18 +689,20 @@ service cloud.firestore {
              'maxNoShowsBeforeBlock', 'mpEnabled', 'mpMode', 'mpDepositPercent',
              'courtCount', 'fillEnabled', 'fillMaxGap', 'autoFill', 'joinPolicy', 'guests', 'updatedAt'
            ]))
@@ -182,7 +185,7 @@ index 4b899cc..44db78a 100644
            && isClubAdmin(clubId)
            && isValidCourt(incoming(), clubId, courtId)
            && incoming().id == existing().id
-@@ -663,8 +699,9 @@ service cloud.firestore {
+@@ -672,8 +711,9 @@ service cloud.firestore {
            && incoming().updatedAt == request.time
            && incoming().diff(existing()).affectedKeys().hasOnly([
              'name', 'roof', 'surface', 'hasLights', 'active', 'updatedAt'
@@ -194,7 +197,7 @@ index 4b899cc..44db78a 100644
        }
  
        match /memberships/{memberUid} {
-@@ -674,7 +711,8 @@ service cloud.firestore {
+@@ -683,7 +723,8 @@ service cloud.firestore {
            existing().uid == request.auth.uid ||
            isPlatformAdminEmail()
          );
@@ -204,7 +207,7 @@ index 4b899cc..44db78a 100644
            && clubExists(clubId)
            && isValidClubMembership(incoming(), clubId, memberUid)
            && incoming().createdAt == request.time
-@@ -686,8 +724,9 @@ service cloud.firestore {
+@@ -695,8 +736,9 @@ service cloud.firestore {
                && (!('categoryReview' in incoming()) || incoming().categoryReview == 'pendiente')
                // Club con "Solo mis jugadores": se suma por el servidor (clubSumarme), que valida contra Clientes.
                && getClub(clubId).get('joinPolicy', 'abierto') != 'solo_clientes')
@@ -216,7 +219,7 @@ index 4b899cc..44db78a 100644
            && isValidClubMembership(incoming(), clubId, memberUid)
            && incoming().uid == existing().uid
            && incoming().clubId == existing().clubId
-@@ -702,13 +741,14 @@ service cloud.firestore {
+@@ -711,13 +753,14 @@ service cloud.firestore {
                  'displayName', 'photoUrl', 'category', 'gender', 'preferredModality', 'weeklyAvailability', 'isDiscoverable', 'courtSide', 'hand', 'categoryReview', 'updatedAt'
                ])
                && (!('categoryReview' in incoming()) || incoming().categoryReview == 'pendiente' || incoming().categoryReview == existing().get('categoryReview', '')))
@@ -233,7 +236,7 @@ index 4b899cc..44db78a 100644
            && clubExists(clubId)
            && isValidBooking(incoming(), clubId, bookingId)
            && incoming().createdAt == request.time
-@@ -717,8 +757,9 @@ service cloud.firestore {
+@@ -726,8 +769,9 @@ service cloud.firestore {
              isClubStaffOrAdmin(clubId) ||
              // T-03b (03/12): la reserva directa del jugador la crea el servidor (reservaCrear, con candado); el celular ya no.
              (isClubMember(clubId) && incoming().createdByUid == request.auth.uid && incoming().type in ['matched', 'tournament'])
@@ -245,7 +248,7 @@ index 4b899cc..44db78a 100644
            && isValidBooking(incoming(), clubId, bookingId)
            && incoming().id == existing().id
            && incoming().clubId == existing().clubId
-@@ -736,13 +777,14 @@ service cloud.firestore {
+@@ -745,13 +789,14 @@ service cloud.firestore {
              ) && incoming().diff(existing()).affectedKeys().hasOnly([
                'status', 'paidAmount', 'paymentMethod', 'paymentStatus', 'holdExpiresAt', 'playerUids', 'updatedAt'
              ]))
@@ -262,7 +265,7 @@ index 4b899cc..44db78a 100644
            && clubExists(clubId)
            && isValidMatchRequest(incoming(), clubId, requestId)
            && incoming().createdAt == request.time
-@@ -750,8 +792,9 @@ service cloud.firestore {
+@@ -759,8 +804,9 @@ service cloud.firestore {
            && (
              isClubAdmin(clubId) ||
              (isClubMember(clubId) && incoming().creatorUid == request.auth.uid)
@@ -274,7 +277,7 @@ index 4b899cc..44db78a 100644
            && isValidMatchRequest(incoming(), clubId, requestId)
            && incoming().id == existing().id
            && incoming().clubId == existing().clubId
-@@ -767,20 +810,22 @@ service cloud.firestore {
+@@ -776,20 +822,22 @@ service cloud.firestore {
              ) && incoming().diff(existing()).affectedKeys().hasOnly([
                'partnerAccepted', 'status', 'unfilledAlertSent', 'startMinute', 'endMinute', 'updatedAt'
              ]))
@@ -301,7 +304,7 @@ index 4b899cc..44db78a 100644
            && isValidProposedMatch(incoming(), clubId, matchId)
            && incoming().id == existing().id
            && incoming().clubId == existing().clubId
-@@ -798,20 +843,22 @@ service cloud.firestore {
+@@ -807,20 +855,22 @@ service cloud.firestore {
              ) && incoming().diff(existing()).affectedKeys().hasOnly([
                'slots', 'playerUids', 'status', 'expiresAt', 'updatedAt'
              ]))
@@ -328,7 +331,7 @@ index 4b899cc..44db78a 100644
            && isValidTournament(incoming(), clubId, tournamentId)
            && incoming().id == existing().id
            && incoming().clubId == existing().clubId
-@@ -827,7 +874,7 @@ service cloud.firestore {
+@@ -836,7 +886,7 @@ service cloud.firestore {
              (existing().status == 'registration_open' && isClubMember(clubId) && incoming().diff(existing()).affectedKeys().hasOnly([
                'pairs', 'updatedAt'
              ]))
@@ -337,7 +340,7 @@ index 4b899cc..44db78a 100644
        }
  
        match /payments/{paymentId} {
-@@ -844,16 +891,19 @@ service cloud.firestore {
+@@ -853,16 +903,19 @@ service cloud.firestore {
            (isClubCantina(clubId) && existing().kind in ['cantina', 'venta']) ||
            isPlatformAdminEmail()
          );
@@ -361,7 +364,7 @@ index 4b899cc..44db78a 100644
            && !incoming().diff(existing()).affectedKeys().hasOnly(['invoiceStatus', 'invoiceNumber'])
            && isValidPaymentRecord(incoming(), clubId, paymentId)
            && incoming().id == existing().id
-@@ -867,13 +917,14 @@ service cloud.firestore {
+@@ -876,13 +929,14 @@ service cloud.firestore {
              (existing().status == 'completed' && (isOwner(existing().uid) || isClubStaffOrAdmin(clubId)) && incoming().diff(existing()).affectedKeys().hasOnly(['status'])) ||
              // Anular un cobro desde la caja: el encargado solo marca voided (el movimiento negativo va aparte)
              (isClubStaffOrAdmin(clubId) && incoming().voided == true && incoming().diff(existing()).affectedKeys().hasOnly(['voided']))
@@ -379,7 +382,7 @@ index 4b899cc..44db78a 100644
        }
  
        match /notifications/{notificationId} {
-@@ -886,12 +937,14 @@ service cloud.firestore {
+@@ -895,12 +949,14 @@ service cloud.firestore {
            existing().recipientUid == request.auth.uid ||
            isPlatformAdminEmail()
          );
@@ -397,7 +400,7 @@ index 4b899cc..44db78a 100644
            && isValidNotificationItem(incoming(), clubId, notificationId)
            && incoming().id == existing().id
            && incoming().clubId == existing().clubId
-@@ -900,20 +953,22 @@ service cloud.firestore {
+@@ -909,20 +965,22 @@ service cloud.firestore {
            && (
              isPlatformAdmin() ||
              (isOwner(existing().recipientUid) && incoming().diff(existing()).affectedKeys().hasOnly(['read']))
@@ -425,7 +428,7 @@ index 4b899cc..44db78a 100644
        }
  
        // ---------------------------------------------------------------------
-@@ -923,7 +978,8 @@ service cloud.firestore {
+@@ -932,7 +990,8 @@ service cloud.firestore {
  
        match /products/{productId} {
          allow read: if isClubMember(clubId) || isPlatformAdmin();
@@ -435,7 +438,7 @@ index 4b899cc..44db78a 100644
            && (isClubStaffOrAdmin(clubId) || isPlatformAdmin())
            && incoming().clubId == clubId && incoming().id == productId
            && incoming().keys().hasOnly(['id', 'clubId', 'name', 'price', 'stock', 'minStock', 'active', 'order', 'icon', 'photoUrl', 'catalogId', 'where', 'createdAt', 'updatedAt'])
-@@ -931,11 +987,12 @@ service cloud.firestore {
+@@ -940,11 +999,12 @@ service cloud.firestore {
            && incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 60
            && incoming().price is number && incoming().price >= 0 && incoming().price <= 50000
            && (incoming().stock == null || incoming().stock is int)
@@ -451,7 +454,7 @@ index 4b899cc..44db78a 100644
        }
  
        match /consumptions/{consumptionId} {
-@@ -948,36 +1005,40 @@ service cloud.firestore {
+@@ -957,36 +1017,40 @@ service cloud.firestore {
            request.auth.uid in existing().participantUids ||
            isClubCantina(clubId) || isPlatformAdmin()
          );
@@ -500,7 +503,7 @@ index 4b899cc..44db78a 100644
        }
  
        // Foto del informe del mes: la guarda el servidor el día 1
-@@ -1094,7 +1155,8 @@ service cloud.firestore {
+@@ -1103,7 +1167,8 @@ service cloud.firestore {
          allow list: if isSignedIn() && (
            isClubCantina(clubId) || isPlatformAdmin() || existing().uid == request.auth.uid
          );
@@ -510,7 +513,7 @@ index 4b899cc..44db78a 100644
            && (isClubCantina(clubId) || isPlatformAdmin())
            && incoming().clubId == clubId && incoming().id == clientId
            && incoming().keys().hasOnly(['id', 'clubId', 'name', 'phone', 'noPhone', 'email', 'category', 'uid', 'linkedBy', 'linkedAtISO',
-@@ -1109,7 +1171,7 @@ service cloud.firestore {
+@@ -1118,7 +1183,7 @@ service cloud.firestore {
            && incoming().origin in ['app', 'mostrador', 'telefono', 'migracion', 'falta_uno', 'torneo']
            && (incoming().uid == '' || isValidId(incoming().uid))
            // Unir la ficha a una cuenta de la app: solo a alguien que es jugador del club
@@ -519,7 +522,7 @@ index 4b899cc..44db78a 100644
          // No se borran: se archivan o se borran los datos personales (erased)
          allow delete: if false;
        }
-@@ -1117,7 +1179,8 @@ service cloud.firestore {
+@@ -1126,7 +1191,8 @@ service cloud.firestore {
        // Cuponeras que arma el club: las ve cualquiera del club, las arma el dueño o administrador
        match /packTypes/{packTypeId} {
          allow read: if isClubMember(clubId) || isPlatformAdmin();
@@ -529,7 +532,7 @@ index 4b899cc..44db78a 100644
            && (isClubAdmin(clubId) || isPlatformAdmin())
            && incoming().clubId == clubId && incoming().id == packTypeId
            && incoming().keys().hasOnly(['id', 'clubId', 'name', 'price', 'uses', 'unit', 'validity', 'days', 'active', 'order', 'createdAt', 'updatedAt'])
-@@ -1127,7 +1190,7 @@ service cloud.firestore {
+@@ -1136,7 +1202,7 @@ service cloud.firestore {
            && incoming().days is int && incoming().days >= 1 && incoming().days <= 730
            && incoming().unit in ['parte', 'turno']
            && incoming().validity in ['todos', 'valle', 'semana']
@@ -538,7 +541,7 @@ index 4b899cc..44db78a 100644
          allow delete: if false;
        }
  
-@@ -1137,7 +1200,8 @@ service cloud.firestore {
+@@ -1146,7 +1212,8 @@ service cloud.firestore {
          allow list: if isSignedIn() && (
            isClubCantina(clubId) || isPlatformAdmin() || existing().uid == request.auth.uid
          );
@@ -548,7 +551,7 @@ index 4b899cc..44db78a 100644
            && (isClubStaffOrAdmin(clubId) || isPlatformAdmin())
            && incoming().clubId == clubId && incoming().id == packId
            && isValidId(incoming().clientId)
-@@ -1145,7 +1209,7 @@ service cloud.firestore {
+@@ -1154,7 +1221,7 @@ service cloud.firestore {
            && incoming().status in ['active', 'voided']
            && incoming().uses is list && incoming().uses.size() <= 100
            // Los pases de las billeteras los anota solo el servidor.
@@ -557,7 +560,7 @@ index 4b899cc..44db78a 100644
          allow delete: if false;
        }
  
-@@ -1153,45 +1217,50 @@ service cloud.firestore {
+@@ -1162,45 +1229,50 @@ service cloud.firestore {
        match /sales/{saleId} {
          allow read: if isClubStaffOrAdmin(clubId) || isPlatformAdmin()
            || (isClubCantina(clubId) && existing().rubro in ['cantina', 'alquiler', 'otros']);
@@ -617,7 +620,7 @@ index 4b899cc..44db78a 100644
            && isValidCourtWaitlistEntry(incoming(), clubId, waitlistId)
            && incoming().id == existing().id
            && incoming().clubId == existing().clubId
-@@ -1204,9 +1273,10 @@ service cloud.firestore {
+@@ -1213,9 +1285,10 @@ service cloud.firestore {
              (isOwner(existing().uid) && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
              (isClubMember(clubId) && existing().status == 'waiting' && incoming().status == 'notified'
                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))

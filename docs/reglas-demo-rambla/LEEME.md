@@ -11,9 +11,9 @@ Hoy la demo publicada (`armapartido-demo`) deja que **cualquier cuenta con sesi�
 clave de las 6 cuentas de entrada está a la vista en la app. Con la propuesta, cada rol hace solo lo suyo, el Club
 Rambla Pádel funciona para la demo y **Los Jacarandás y Club del Parque quedan solo para mirar**.
 
-Prueba con el mundo real de la demo (2963 documentos) en emuladores: **58 de 58 casos dan lo esperado** con la
-propuesta; con las reglas de hoy, **29 de 32 cosas que deberían estar prohibidas están permitidas** (las 3 restantes
-son de alguien sin sesión). Tabla completa: [resultado-pruebas.md](resultado-pruebas.md).
+Prueba con el mundo real de la demo (2993 documentos) en emuladores: **66 de 66 casos dan lo esperado** con la
+propuesta (57 de Firestore + 9 de Storage); con las reglas de hoy, **35 de 38 cosas que deberían estar prohibidas están
+permitidas** (las 3 restantes son de alguien sin sesión). Corrida del 03/12 17:50 UY, sobre el conjunto con el PR #13. Tabla completa: [resultado-pruebas.md](resultado-pruebas.md).
 
 ## Archivos
 
@@ -41,6 +41,13 @@ son de alguien sin sesión). Tabla completa: [resultado-pruebas.md](resultado-pr
    documento `admins/{uid}` (se crea desde la consola o el servidor; nadie se lo puede dar a sí mismo). La cuenta
    "Equipo Armá Partido" de la demo (clave pública) **solo lista** lo que lista la plataforma; no escribe nada. Lo que
    la plataforma hace en la demo (revisar marcas) ya pasa por el servidor, que no depende de estas reglas.
+3b. **Fuentes de autorización (03/12, con el PR #13).** `esPlataforma` del servidor y de la app confían en dos
+   documentos: `admins/{uid}` y `demo/meta.uids.plataforma`. Con las reglas de hoy (abiertas) cualquiera con sesión
+   puede escribir los dos y darse el rol de plataforma; el PR #13 solo no lo arregla. La propuesta los cierra:
+   `admins/{uid}` solo lo crea una plataforma que ya tiene su marcador (nadie se lo da a sí mismo) y `demo/{docId}`
+   (de `firestore.rules`, PR #13) solo se lee con sesión y no se escribe desde la app. La cuenta Equipo, además del
+   mail, tiene que ser el uid sembrado en `demo/meta` para listar como plataforma (igual que en el servidor y la app).
+   Casos 47 a 54 de la tabla.
 4. **Club Rambla.** Se aceptan los campos `isDemo` y `agent` del club (los pone el servidor). El club no los puede
    cambiar: la dueña no puede sacarle `isDemo` a Rambla ni ponérselo a Los Jacarandás para que el agente lo use.
 5. **Roles sin llamadas anidadas** (mismo significado). `isClubAdmin`, `isClubStaffOrAdmin`, `isClubCantina` e
@@ -62,6 +69,18 @@ son de alguien sin sesión). Tabla completa: [resultado-pruebas.md](resultado-pr
 
 Recomendación: llevar los puntos 5 y 6 también a `firestore.rules` (es archivo de alto riesgo: PR aparte, con
 revisión de Ber y de Codex).
+
+## Compatibilidad con las demos que ya existen (revisado 03/12 con el PR #13)
+
+| Qué | Hoy (reglas abiertas) | Con la propuesta | Qué hacer |
+|---|---|---|---|
+| Club Rambla Pádel (`demoEscenarioCargar`, agente, virtuales, WhatsApp) | anda | anda: todo va por el servidor (Admin SDK, no pasa por reglas) | nada |
+| Leer `demo/meta` desde la app (cuenta Equipo, `refreshDemoIfStale`) | anda | anda (lectura con sesión) | nada |
+| `refreshDemoIfStale` y "Reiniciar demo" de Los Jacarandás y Club del Parque (escriben el club y `demo/meta` desde el celular) | anda | **falla** (clubes protegidos y `demo/meta` cerrada) | T-15b: pasarlo al servidor antes de aplicar |
+| `scripts/seed-demo.ts` contra `armapartido-demo` (usa el SDK del cliente: escribe `demo/meta`, perfiles y clubes) | anda | **falla** | volver a sembrar la demo real solo con reglas abiertas un momento o pasar la carga al Admin SDK (T-15b) |
+| `scripts/seed-demo.ts` en emuladores | anda | anda (los emuladores de la app no cargan reglas) | nada |
+| Cuenta Equipo: pantalla Plataforma y funciones de plataforma | anda | anda si es el uid sembrado; solo lectura en Firestore | nada |
+| Cuenta nueva con un mail de plataforma o de Equipo | hoy puede darse plataforma escribiendo `admins` o `demo/meta` | no puede (casos 48, 50 a 54) | aplicar la propuesta + funciones del PR #13 |
 
 ## Qué hace falta ANTES de aplicarla en la demo
 

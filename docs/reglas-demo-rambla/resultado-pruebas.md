@@ -46,9 +46,17 @@
 | 44 | Plataforma (Equipo) | Rambla | Cambiar el precio base | SÍ | no | OK |
 | 45 | Plataforma (Equipo) | Jacarandás | Cambiar el precio base | SÍ | no | OK |
 | 46 | Plataforma (Equipo) | Otra persona | Leer el perfil de Martín | SÍ | no | OK |
-| 47 | Jugador (Martín) | Jacarandás | Borrar una cancha | SÍ | no | OK |
-| 48 | Cuenta nueva sin confirmar | Jacarandás | Borrar el club entero | SÍ | no | OK |
-| 49 | Cuenta nueva sin confirmar | Club del Parque | Borrar el club entero | SÍ | no | OK |
+| 47 | Plataforma (Equipo) | Plataforma | Listar datos privados de un jugador (solo lectura de plataforma, uid sembrado) | SÍ | SÍ | OK |
+| 48 | Mail de Equipo, otro uid | Plataforma | Listar datos privados de un jugador (mismo mail, uid no sembrado) | SÍ | no | OK |
+| 49 | Jugador (Martín) | Plataforma | Leer demo/meta (la app la usa para la cuenta Equipo) | SÍ | SÍ | OK |
+| 50 | Jugador (Martín) | Plataforma | Crearse su marcador admins/{uid} | SÍ | no | OK |
+| 51 | Jugador (Martín) | Plataforma | Poner su uid en demo/meta.uids.plataforma | SÍ | no | OK |
+| 52 | Mail de Equipo, otro uid | Plataforma | Poner su uid en demo/meta.uids.plataforma | SÍ | no | OK |
+| 53 | Plataforma (Equipo) | Plataforma | Escribir demo/meta (la escribe solo la carga o el servidor) | SÍ | no | OK |
+| 54 | Plataforma (Equipo) | Plataforma | Crearse un marcador admins/{uid} (su clave es pública) | SÍ | no | OK |
+| 55 | Jugador (Martín) | Jacarandás | Borrar una cancha | SÍ | no | OK |
+| 56 | Cuenta nueva sin confirmar | Jacarandás | Borrar el club entero | SÍ | no | OK |
+| 57 | Cuenta nueva sin confirmar | Club del Parque | Borrar el club entero | SÍ | no | OK |
 
 | # | Rol | Acción (Storage) | Propuesta | |
 |---|---|---|---|---|
