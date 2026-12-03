@@ -63,12 +63,19 @@ export async function loadScenario(p: { clubId: string; scenario: DemoScenario; 
     await batch.commit();
   }
   const keep = new Set(world.docs.map((d) => d.path));
-  const stale = existing.filter((x) => !keep.has(x));
-  for (let i = 0; i < stale.length; i += 400) {
-    const batch = db.batch();
-    for (const x of stale.slice(i, i + 400)) batch.delete(db.doc(x));
-    await batch.commit();
-  }
+  const removeStale = async (paths: string[]) => {
+    const stale = paths.filter((x) => !keep.has(x));
+    for (let i = 0; i < stale.length; i += 400) {
+      const batch = db.batch();
+      for (const x of stale.slice(i, i + 400)) batch.delete(db.doc(x));
+      await batch.commit();
+    }
+    return stale.length;
+  };
+  let deleted = await removeStale(existing);
+  // Segunda pasada (ensayo del 03/12): un "Me sumo" virtual de la corrida anterior que estaba en vuelo cuando se
+  // listó el club puede dejar una reserva retenida huérfana (con Martín adentro) que después lo marca "ocupado".
+  deleted += await removeStale(await listDocPaths(p.clubId));
   // El jugador de Ber vuelve a tener todos sus avisos de la semana (si no, el tope lo deja afuera en los ensayos).
   await db.doc(`users/${humans.jugador}`).set({ fillCounter: { week: '', weekCount: 0, day: '', dayCount: 0 } }, { merge: true });
   await db.doc(`clubs/${p.clubId}/demoFeed/${nowDate.toISOString()}_carga`).set({
@@ -87,7 +94,7 @@ export async function loadScenario(p: { clubId: string; scenario: DemoScenario; 
   }
   await syncAgentDecisions(p.clubId, nowDate);
   await updateLiveKpis(p.clubId, nowDate);
-  return { written: world.docs.length, deleted: stale.length, target: world.target ?? null, opened: agent.opened.length };
+  return { written: world.docs.length, deleted, target: world.target ?? null, opened: agent.opened.length };
 }
 
 // -----------------------------------------------------------------------------
