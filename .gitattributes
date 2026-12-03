@@ -1,0 +1,3 @@
+# Diferencias guardadas como documento (docs/reglas-demo-rambla): sus renglones de contexto en blanco llevan un
+# espacio por formato; no son espacios sobrantes para git diff --check (npm run check).
+docs/reglas-demo-rambla/*.diff -whitespace
