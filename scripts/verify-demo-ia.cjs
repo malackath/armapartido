@@ -177,7 +177,7 @@ const until = async (fn, ms = 60000, every = 1500) => {
   await step('10. Martín ve sus partidos en el iPhone (el de la Cancha 3 y el pedido por WhatsApp)', async () => {
     await phone.goto(`${URL}/?club=rambla&tab=home`);
     await until(async () => /Tus? próximos? partidos?/i.test(await phone.locator('main').innerText()), 30000);
-    await shot(phone, '10-mis-partidos');
+    await phone.screenshot({ path: `${OUT}/10-mis-partidos.png`, fullPage: true }); // página entera: los partidos quedan más abajo
   });
 
   console.log(results.join('\n'));

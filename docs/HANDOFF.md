@@ -13,6 +13,66 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-03 08:30 (UY) · Claude Code · rama `claude/T-14-instalaciones` · PR #8 a `demo/integracion` (sin unir)
+
+Ensayo local de la demo pedido por Ber (03/12 07:22 y 07:24): solo emuladores `demo-armapartido`, entre 8 y 20 h UY,
+dos corridas de `verify-demo-ia.cjs` desde una base recién cargada, reiniciando el escenario entre corridas. **No
+prueba push real, instalación en iPhone, WhatsApp conectado ni la demo publicada** (el "iPhone" es una ventana de
+390 px; WhatsApp es el probador del centro de control).
+
+**Intento en la Mac sobre `demo/integracion` (8718892), carpeta `demo-build` — FALLÓ, ensayo no aprobado:**
+- 08:03:38: `Cannot find module 'playwright'` (no está en el repo). Sin instalar nada, se usó el de
+  `~/Projects/armapartido/demo-verificacion` con `NODE_PATH`.
+- Corrida 1, 08:04:36–08:05:21 → **FALLA en la preparación** (`verify-demo-ia.cjs:61`, espera
+  `[data-testid=centro-de-control]`, timeout 30 s): con la base recién sembrada `clubs/rambla_padel` no existe
+  (`seed-demo.ts` solo trae Los Jacarandás y Club del Parque); la dueña cae en Los Jacarandás y el centro de control
+  no aparece. Corrida 2 no se hizo. Evidencia en la Mac: `~/Projects/armapartido/ensayo-demo-2026-12-03/_corrida-1-fallida`
+  y `handoff-corrida-fallida.diff`.
+
+**Arreglos (commit a3c27bd):**
+- `verify-demo-ia.cjs`: en emuladores, si Rambla no existe lo crea con `demoEscenarioCargar` entrando como la dueña;
+  espera a que termine esa carga (antes podía confundirse con el "Escenario cargado" anterior); abre el "Ver por qué"
+  de la Cancha 3; reconoce "Tu(s) próximo(s) partido(s)"; guarda `falla-*.png` de las dos pantallas si un paso falla.
+- `functions/src/demo.ts` `loadScenario`: segunda pasada de borrado. En la nube, la 2da corrida seguida fallaba en el
+  paso 1 ("Ya tenés un partido a esa hora"): un Me sumo virtual en vuelo de la corrida anterior dejaba una reserva
+  retenida huérfana con Martín en Cancha 2 21:30.
+- Nube: `bash functions/test/run-all.sh` con emuladores → salida 0 (WhatsApp 15/15); dos corridas seguidas 10/10.
+
+**Ensayo en la Mac con el arreglo (copia aparte `~/Projects/armapartido/ensayo-pr8` en a3c27bd, dependencias enlazadas
+a las de demo-build, base de cero con `seed-demo.ts`, 1432 documentos):**
+
+Corrida 1 — 08:24:09 a 08:25:30 UY, salida 0 → **10/10 OK**
+```
+Rambla no existe en esta base: lo creo con demoEscenarioCargar (escenario base) en los emuladores.
+Rambla creado: 1541 documentos.
+OK    8. La IA detecta la cancha vacía y abre la búsqueda (decisión con explicación)
+OK    2. La IA revisa horarios y elige jugadores compatibles (candidatos en orden, excluidos con motivo)
+OK    3. La IA manda las invitaciones (1ra tanda) y le llega a Martín en el iPhone
+OK    4. Martín confirma con "Me sumo" (gana el lugar de verdad)
+OK    5. Se completa con jugadores virtuales y la cancha queda reservada (candado contra duplicados)
+OK    6. El calendario del club se actualiza (Mostrador muestra la Cancha 3 reservada)
+OK    7. Un jugador cancela y la IA busca suplente
+OK    1. El jugador pide partido por WhatsApp (probador) y la IA arma la Cancha 2 a las 21:30
+OK    9. La dueña supervisa la IA: Decisiones de la IA y Panel en vivo en el Admin
+OK    10. Martín ve sus partidos en el iPhone (el de la Cancha 3 y el pedido por WhatsApp)
+```
+`check-demo-datos.mjs`: 808 reservas vivas, 0 canchas que se pisan, 0 jugadores en dos reservas que se pisan;
+indicadores: ocupación 91 %, 1 partido generado, 33 avisos, 6 se sumaron, llenado 100 %, mediana 38 s, 4 decisiones.
+
+Corrida 2 — 08:25:40 a 08:26:47 UY, salida 0, el script recargó el escenario base al empezar → **10/10 OK** (mismos 10
+pasos). `check-demo-datos.mjs`: 808 reservas vivas, 0 y 0 cruces; mismos indicadores salvo mediana 44 s.
+
+Capturas (las 10 de cada corrida, sin `falla-*.png`): Mac `~/Projects/armapartido/ensayo-demo-2026-12-03/ensayo-1` y
+`ensayo-2`; las de la nube en project files `informes/instalaciones-2026-12-03/ensayo-nube-4` y `-5`. La de
+"10-mis-partidos" de la Mac no mostraba los partidos (quedan más abajo): desde este commit se saca en página completa.
+
+`demo-build` quedó como al empezar salvo `dev-dist/sw.js` (Vite lo reescribe al arrancar). Nada publicado ni fusionado.
+
+**Pendiente:** OK de Ber a los íconos y al PR #8; para repetir el ensayo sin `NODE_PATH`, sumar Playwright al proyecto
+(decisión de dependencias); publicar con orden escrita (T-25); `test-caja` (T-00).
+
+---
+
 ## 2026-12-03 07:15 (UY) · Claude Code · rama `claude/T-14-instalaciones` · PR #8 a `demo/integracion` (sin unir)
 
 Pedido de Ber del 03/12 06:46 y 07:11 (plan de 3 horas, sin publicar ni fusionar). Reemplaza al PR #7 (cerrado sin unir).
