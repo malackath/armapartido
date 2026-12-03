@@ -34,6 +34,8 @@ como "Virtual".
   "Ejecutar ahora".
 - Web: la misma demo.armapartido.com. El club demo se abre con `rambla.armapartido.com` o `?club=rambla`
   (mecanismo de "app del club" que ya existe; el subdominio se suma en Cloudflare con OK de Ber al publicar).
+  La Mac del club usa `club-demo.armapartido.com` (opcional) para tener la app del club aparte. Plan completo de
+  subdominios, SSL, sesión, CORS y push: `docs/DOMINIOS.md` (pasos P-01 a P-04 para la demo).
 - Repetible: `demoEscenarioCargar` borra y recarga el club desde el servidor con semilla fija. Mismo escenario +
   misma semilla = misma situación (salvo la hora, que es relativa a "ahora").
 

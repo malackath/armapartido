@@ -148,6 +148,12 @@ turno (`slotLocks`) escrito en transacción por todos los caminos (API_CONTRACTS
 La demo comercial nueva vive en el mismo proyecto `armapartido-demo` pero en un club propio y aislado
 (ver DEMO_PLAN §2). Producción real será otro proyecto Firebase cuando haya club piloto.
 
+**Dominio y subdominios** (plan, sin aplicar): `docs/DOMINIOS.md`. Resumen: `demo` y `<club-demo>` (p. ej. `rambla`,
+`club-demo`) → Pages `armapartido-demo` + Firebase `armapartido-demo`; `app`, `club` y `<club>` → Pages
+`armapartido-app` + Firebase de producción (a crear); `api` solo para puertas HTTP públicas cuando hagan falta.
+Un solo nivel de subdominio (certificado gratis), un subdominio = un proyecto Pages, misma cuenta dentro de cada
+entorno pero sesión por subdominio, cuentas y datos de demo y producción totalmente separados.
+
 ## 8. Publicación (siempre con orden escrita de Ber en el hilo del trabajo)
 
 - App: desde la Mac, carpeta `Paddle.URU/demo-build` en la rama completa, con `bash Paddle.URU/docs/publicar-demo.sh <rama>`

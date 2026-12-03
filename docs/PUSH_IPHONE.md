@@ -49,3 +49,11 @@ Claude Code puede hacer los pasos 1–3 en el navegador de la Mac con Ber mirand
   siguiente envío.
 - Como respaldo, el aviso siempre queda en la campanita de la app (Firestore en tiempo real) y, si se aprueba, por
   WhatsApp (docs/WHATSAPP.md).
+
+## 6. Subdominios (plan en `docs/DOMINIOS.md` §8)
+- Cada dirección instalada en el iPhone es una app distinta, con su propio permiso y su propio token. Para la demo,
+  Ber instala **`rambla.armapartido.com`** (no `demo.armapartido.com`) y activa los avisos ahí.
+- `firebase-messaging-sw.js` se sirve igual en todos los subdominios (mismo build): nada que configurar por subdominio.
+- La clave VAPID es por proyecto Firebase: una para `armapartido-demo` (esta guía) y otra para producción cuando exista.
+- Antes de instalar, el subdominio tiene que estar agregado en Cloudflare Pages y en los dominios autorizados de
+  Firebase Auth (pasos P-01 y P-03 de DOMINIOS.md, con orden de Ber).
