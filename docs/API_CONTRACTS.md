@@ -99,7 +99,9 @@ escenario; la pantalla de configuración queda en TODO.
 
 ### 2.5 Callables de demo (todas exigen `DEMO_ENV=1` en las funciones **y** `club.isDemo === true` **y** rol plataforma o dueño)
 "Plataforma" = `esPlataforma` (marca.ts): `admins/{uid}`, `bernardo@awalabs.com` con mail confirmado, o en la demo la cuenta
-sembrada `demo/meta.uids.plataforma` (T-D17, 03/12). Un mail de plataforma sin confirmar ya no alcanza.
+sembrada `demo/meta.uids.plataforma` (T-D17, 03/12). Un mail de plataforma sin confirmar ya no alcanza. La app decide con la
+misma regla (`src/lib/plataforma.ts`). `admins/{uid}` y `demo/meta` son fuentes de autorización: ningún usuario común
+debe poder escribirlas (firestore.rules: `match /demo/{docId}` solo lectura con sesión; ver T-D17 sobre la demo publicada).
 
 | Callable | Entrada | Efecto |
 |---|---|---|

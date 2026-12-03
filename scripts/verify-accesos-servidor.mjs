@@ -47,6 +47,26 @@ const GESTION = [
 
 const as = async (email) => { await signOut(auth); await signInWithEmailAndPassword(auth, email, PASS); };
 
+// Solo emuladores: tocar Auth y Firestore como administrador ("Bearer owner") para armar cada caso y dejarlo como estaba.
+const PROJ = 'demo-armapartido';
+const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
+const FS = `http://127.0.0.1:8080/v1/projects/${PROJ}/databases/(default)/documents`;
+const setVerified = async (uid, v) => {
+  const r = await fetch(`http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/projects/${PROJ}/accounts:update`, { method: 'POST', headers: OWNER, body: JSON.stringify({ localId: uid, emailVerified: v }) });
+  if (!r.ok) throw new Error(`accounts:update ${r.status}`);
+};
+const seededPlatformUid = async () => (await (await fetch(`${FS}/demo/meta`, { headers: OWNER })).json())?.fields?.uids?.mapValue?.fields?.plataforma?.stringValue ?? null;
+const setSeededPlatformUid = async (v) => {
+  const r = await fetch(`${FS}/demo/meta?updateMask.fieldPaths=uids.plataforma`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { uids: { mapValue: { fields: { plataforma: { stringValue: v } } } } } }) });
+  if (!r.ok) throw new Error(`demo/meta ${r.status}`);
+};
+const setAdminDoc = async (uid, on) => {
+  const r = on
+    ? await fetch(`${FS}/admins/${uid}`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { uid: { stringValue: uid }, createdAt: { timestampValue: new Date().toISOString() } } }) })
+    : await fetch(`${FS}/admins/${uid}`, { method: 'DELETE', headers: OWNER });
+  if (!r.ok) throw new Error(`admins ${r.status}`);
+};
+
 console.log('— Jugador (jugador@demo, Martín)');
 await as('jugador@demo.armapartido.com');
 for (const [fn, data] of GESTION) {
@@ -71,6 +91,8 @@ await signOut(auth);
 const impostor = process.env.IMPOSTOR_EMAIL || 'bernardo@awalabs.com';
 try { await createUserWithEmailAndPassword(auth, impostor, 'impostor-123456'); }
 catch { await signInWithEmailAndPassword(auth, impostor, 'impostor-123456'); }
+// Si una corrida anterior quedó a medias con el mail confirmado, lo vuelve a "sin confirmar".
+if (auth.currentUser?.emailVerified) { await setVerified(auth.currentUser.uid, false); await signOut(auth); await signInWithEmailAndPassword(auth, impostor, 'impostor-123456'); }
 check('Impostor: el mail figura SIN confirmar', auth.currentUser?.emailVerified === false, `emailVerified=${auth.currentUser?.emailVerified}`);
 // Solo funciones de plataforma que no cambian datos si se rechazan; marcaPaquete con el mismo paquete si pasara.
 for (const [fn, data] of [
@@ -84,11 +106,53 @@ for (const [fn, data] of [
   check(`Impostor → ${fn}: rechazado`, denied(r), r);
 }
 
+console.log('— Dueño de la plataforma con el mail CONFIRMADO (control positivo)');
+{
+  const uid = auth.currentUser.uid;
+  await setVerified(uid, true);
+  try {
+    await signOut(auth); await signInWithEmailAndPassword(auth, impostor, 'impostor-123456');
+    check('Dueño: el mail figura confirmado', auth.currentUser?.emailVerified === true, `emailVerified=${auth.currentUser?.emailVerified}`);
+    const r = await call('demoLatido', { clubId: CLUB });
+    check('Dueño con mail confirmado → demoLatido: permitido', r === 'funcionó', r);
+  } finally { await setVerified(uid, false); }
+}
+
 console.log('— Cuenta "Equipo" sembrada de la demo (control: la plataforma de la demo sigue andando)');
 await as('plataforma@demo.armapartido.com');
 {
   const r = await call('demoLatido', { clubId: CLUB });
   check('Equipo de la demo → demoLatido: permitido', r === 'funcionó', r);
+}
+
+console.log('— La misma cuenta Equipo cuando demo/meta NO la nombra (como una cuenta nueva con ese mail)');
+{
+  const original = await seededPlatformUid();
+  check('demo/meta tiene uids.plataforma = uid de Equipo', original === auth.currentUser?.uid, `${original}`);
+  await setSeededPlatformUid('otro-uid-sembrado');
+  try {
+    await as('plataforma@demo.armapartido.com');
+    for (const fn of ['demoLatido', 'agenteRevisar']) {
+      const r = await call(fn, { clubId: CLUB });
+      check(`Equipo NO sembrado → ${fn}: rechazado`, denied(r), r);
+    }
+  } finally { if (original) await setSeededPlatformUid(original); }
+  check('demo/meta quedó como estaba', (await seededPlatformUid()) === original);
+}
+
+console.log('— Administrador autorizado por admins/{uid} (Lucía, jugadora de la demo)');
+await as('jugadora@demo.armapartido.com');
+{
+  const uid = auth.currentUser.uid;
+  const sin = await call('demoLatido', { clubId: CLUB });
+  check('Sin admins/{uid} → demoLatido: rechazado (cuenta sin permiso)', denied(sin), sin);
+  await setAdminDoc(uid, true);
+  try {
+    const con = await call('demoLatido', { clubId: CLUB });
+    check('Con admins/{uid} → demoLatido: permitido', con === 'funcionó', con);
+  } finally { await setAdminDoc(uid, false); }
+  const despues = await call('demoLatido', { clubId: CLUB });
+  check('Al quitar admins/{uid} → vuelve a rechazado', denied(despues), despues);
 }
 
 console.log(`\n${ok} OK, ${bad} con falla`);

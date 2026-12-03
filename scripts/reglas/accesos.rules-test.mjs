@@ -4,7 +4,7 @@
 // Prueba las reglas del repositorio (firestore.rules), no las de la demo publicada.
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'fs';
-import { doc, getDoc, getDocs, collection, setDoc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 const env = await initializeTestEnvironment({ projectId: 'demo-accesos', firestore: { host: '127.0.0.1', port: 8085, rules: readFileSync(process.argv[2] ?? 'firestore.rules', 'utf8') } });
 const ts = new Date('2026-12-03T12:00:00Z');
 const club = (id, extra = {}) => ({
@@ -28,6 +28,8 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   await setDoc(doc(db, `clubs/${C}/payments/p1`), { id: 'p1', clubId: C, uid: 'otro', clubOwnerUid: 'dueno', kind: 'booking', amount: 1200 });
   await setDoc(doc(db, `clubs/${C}/clients/c1`), { id: 'c1', clubId: C, name: 'Cliente', phone: '099000000' });
   await setDoc(doc(db, `clubs/${C}/joinRequests/pide`), { uid: 'pide', clubId: C, status: 'pendiente' });
+  await setDoc(doc(db, 'demo/meta'), { uids: { plataforma: 'equipo', jugador: 'martin' }, resetAt: ts });
+  await setDoc(doc(db, 'admins/autorizado'), { uid: 'autorizado', createdAt: ts });
 });
 const as = (uid, extra = {}) => env.authenticatedContext(uid, { email: `${uid}@x.uy`, email_verified: true, ...extra }).firestore();
 let n = 0, bad = 0;
@@ -66,6 +68,21 @@ const falso = env.authenticatedContext('impostor', { email: 'bernardo@awalabs.co
 await t('P1. Con el mail de la plataforma sin confirmar no cambia clubes ajenos', assertFails(up(falso, `clubs/${C}`, { name: 'Tomado' })));
 await t('P2. Ni se crea admins/{uid}', assertFails(setDoc(doc(falso, 'admins/impostor'), { uid: 'impostor', createdAt: serverTimestamp() })));
 await t('P3. Ni lee el centro de control', assertFails(getDoc(doc(falso, `clubs/${C}/agentDecisions/x`))));
+
+console.log('— Fuentes de autorización de esPlataforma: admins/{uid} y demo/meta (03/12, PR #13)');
+await t('F1. Un jugador NO crea su marcador admins/{uid}', assertFails(setDoc(doc(as('martin'), 'admins/martin'), { uid: 'martin', createdAt: serverTimestamp() })));
+await t('F2. Ni con una cuenta nueva sin confirmar', assertFails(setDoc(doc(env.authenticatedContext('nueva', { email: 'nueva@x.uy', email_verified: false }).firestore(), 'admins/nueva'), { uid: 'nueva', createdAt: serverTimestamp() })));
+await t('F3. Un jugador NO cambia el uid de plataforma en demo/meta', assertFails(updateDoc(doc(as('martin'), 'demo/meta'), { 'uids.plataforma': 'martin' })));
+await t('F4. Ni reemplaza demo/meta entera', assertFails(setDoc(doc(as('martin'), 'demo/meta'), { uids: { plataforma: 'martin' } })));
+const equipoFalso = env.authenticatedContext('impostor2', { email: 'plataforma@demo.armapartido.com', email_verified: false }).firestore();
+await t('F5. Una cuenta nueva con el mail de Equipo tampoco escribe demo/meta', assertFails(updateDoc(doc(equipoFalso, 'demo/meta'), { 'uids.plataforma': 'impostor2' })));
+await t('F6. Ni se crea admins/{uid}', assertFails(setDoc(doc(equipoFalso, 'admins/impostor2'), { uid: 'impostor2', createdAt: serverTimestamp() })));
+await t('F7. No borra el marcador de otro administrador', assertFails(deleteDoc(doc(as('martin'), 'admins/autorizado'))));
+await t('F8. Con sesión se lee demo/meta (control: la app la necesita para la cuenta Equipo)', assertSucceeds(getDoc(doc(as('martin'), 'demo/meta'))));
+await t('F9. Sin sesión no se lee demo/meta', assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'demo/meta'))));
+await t('F10. Un administrador autorizado lee su propio marcador (control: la app lo usa)', assertSucceeds(getDoc(doc(as('autorizado'), 'admins/autorizado'))));
+await t('F11. Un jugador no lee el marcador de otro', assertFails(getDoc(doc(as('martin'), 'admins/autorizado'))));
+await t('F12. Un administrador autorizado (mail confirmado) sí crea otro marcador (control: por diseño)', assertSucceeds(setDoc(doc(as('autorizado'), 'admins/nuevo_admin'), { uid: 'nuevo_admin', createdAt: serverTimestamp() })));
 
 console.log('— Observaciones (no son escalada; se registran en HANDOFF)');
 await t('O1. Cualquiera con sesión lee la membresía de otro, aunque no sea visible (rol del encargado)', assertSucceeds(getDoc(doc(as('martin'), `clubs/${C}/memberships/mostrador`))));

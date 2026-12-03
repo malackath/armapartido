@@ -18,6 +18,21 @@ const check = (label, cond, info = '') => { console.log(`${cond ? 'OK ' : 'FALLA
 const MAC = { viewport: { width: 1440, height: 900 } };
 const IPHONE = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' };
 const GESTION_MENU = ['Mostrador', 'Cantina', 'Admin del club', 'Plataforma', 'Centro de control'];
+// Solo emuladores: arma cada caso de la sección D como administrador ("Bearer owner") y lo deja como estaba.
+const PROJ = 'demo-armapartido';
+const OWNER = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
+const FS = `http://127.0.0.1:8080/v1/projects/${PROJ}/databases/(default)/documents`;
+const seededUid = async (key) => (await (await fetch(`${FS}/demo/meta`, { headers: OWNER })).json())?.fields?.uids?.mapValue?.fields?.[key]?.stringValue ?? null;
+const setSeededPlatformUid = async (v) => {
+  const r = await fetch(`${FS}/demo/meta?updateMask.fieldPaths=uids.plataforma`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { uids: { mapValue: { fields: { plataforma: { stringValue: v } } } } } }) });
+  if (!r.ok) throw new Error(`demo/meta ${r.status}`);
+};
+const setAdminDoc = async (uid, on) => {
+  const r = on
+    ? await fetch(`${FS}/admins/${uid}`, { method: 'PATCH', headers: OWNER, body: JSON.stringify({ fields: { uid: { stringValue: uid }, createdAt: { timestampValue: new Date().toISOString() } } }) })
+    : await fetch(`${FS}/admins/${uid}`, { method: 'DELETE', headers: OWNER });
+  if (!r.ok) throw new Error(`admins ${r.status}`);
+};
 
 (async () => {
   const b = await chromium.launch({ args: ['--no-proxy-server', '--disable-features=LocalNetworkAccessChecks,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessSendPreflights,PrivateNetworkAccessRespectPreflightResults'] });
@@ -131,6 +146,43 @@ const GESTION_MENU = ['Mostrador', 'Cantina', 'Admin del club', 'Plataforma', 'C
     await p.screenshot({ path: `${OUT}/C-celular-club-jugador.png` });
     check('Celular · app del club: dueña → jugador sin gestión ni entradas de gestión', before && !leaked && entries.length === 0, `antes=${before}, gestión=${leaked}, menú=[${entries.join(', ')}]`);
     await ctx.close();
+  }
+
+  // D. Quién ve la gestión de la PLATAFORMA (PR #13, corrección 03/12): misma regla que esPlataforma del servidor.
+  const platformCase = async (who, shot) => {
+    const { ctx, p } = await open(MAC);
+    await p.goto(`${BASE}/?tab=platform`);
+    await enter(p, who);
+    await p.waitForTimeout(3000);
+    const txt = await body(p);
+    const sees = /Plataforma ·|Marcas de los clubes/.test(txt);
+    const entries = await gestionEntries(p);
+    await p.screenshot({ path: `${OUT}/D-${shot}.png` });
+    await ctx.close();
+    return { sees: sees || entries.includes('Plataforma'), entries };
+  };
+  {
+    const r = await platformCase('dueño de la plataforma', 'equipo-sembrado');
+    check('D1. Equipo sembrado (uid = demo/meta.uids.plataforma) ve Plataforma', r.sees, `menú [${r.entries.join(', ')}]`);
+  }
+  {
+    const original = await seededUid('plataforma');
+    await setSeededPlatformUid('otro-uid-sembrado');
+    try {
+      const r = await platformCase('dueño de la plataforma', 'equipo-no-sembrado');
+      check('D2. Mismo mail de Equipo con un uid que demo/meta no nombra (= cuenta nueva) NO ve Plataforma', !r.sees, `menú [${r.entries.join(', ')}]`);
+    } finally { if (original) await setSeededPlatformUid(original); }
+    check('D2b. demo/meta quedó como estaba', (await seededUid('plataforma')) === original);
+  }
+  {
+    const lucia = await seededUid('jugadora');
+    const sin = await platformCase('jugadora (4ta)', 'jugadora-sin-permiso');
+    check('D3. Cuenta sin permiso (jugadora) con ?tab=platform NO ve Plataforma', !sin.sees, `menú [${sin.entries.join(', ')}]`);
+    await setAdminDoc(lucia, true);
+    try {
+      const con = await platformCase('jugadora (4ta)', 'jugadora-con-admins');
+      check('D4. La misma cuenta con admins/{uid} (administrador autorizado) SÍ ve Plataforma', con.sees, `menú [${con.entries.join(', ')}]`);
+    } finally { await setAdminDoc(lucia, false); }
   }
 
   await b.close();

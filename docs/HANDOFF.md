@@ -13,6 +13,43 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-03 16:40 (UY) · Claude Code · rama `claude/project-thread-sy55bm` · PR #13 (corrección pedida por Ber, sin unir)
+
+**Corrección implementada:**
+- `App.tsx`: se sacó la excepción `DEMO_MODE && email.endsWith('@demo.armapartido.com')`. Plataforma se decide con
+  `esPlataformaCliente` (`src/lib/plataforma.ts`), la misma regla que `esPlataforma` del servidor: `admins/{uid}`, o
+  mail de `VITE_PLATFORM_OWNER_EMAILS` CONFIRMADO (nunca el de Equipo), o en DEMO_MODE la cuenta Equipo solo si su uid
+  es `demo/meta.uids.plataforma`. Lee `admins/{uid}` y, solo para Equipo, `demo/meta` (`plataformaService.ts`); si
+  falla una lectura cuenta como "no"; el resultado queda atado al uid de la sesión.
+- `firestore.rules`: `match /demo/{docId}` en la raíz: `get` de `meta` con sesión; `list` y escritura cerradas.
+
+**Pruebas locales (nube de Claude, emuladores `demo-armapartido`, demo sembrada + Rambla base):**
+- `npx tsx scripts/test-plataforma.ts` → **12/12** (PL1 Equipo sembrado sí · PL2/PL3 mail de Equipo con otro uid no,
+  aunque figure confirmado · PL4 fuera de la demo no · PL5 sin demo/meta no · PL6 dueño confirmado sí · PL7 sin
+  confirmar no · PL9 `admins` sí · PL10/PL11 cuentas sin permiso no).
+- Reglas `accesos.rules-test.mjs` → **44 de 44** (32 + F1–F12: un jugador o una cuenta nueva no crea `admins/{uid}`, no
+  cambia ni reemplaza `demo/meta`, no borra marcadores ajenos; controles: con sesión se lee `demo/meta`, el admin lee
+  su marcador y crea otro).
+- Servidor `verify-accesos-servidor.mjs` → **43 OK, 0 fallas** (antes 34): dueño con mail confirmado → permitido;
+  Equipo sembrado → permitido; Equipo con `demo/meta` apuntando a otro uid → rechazado en `demoLatido` y
+  `agenteRevisar`; Lucía sin permiso → rechazada, con `admins/{uid}` → permitida, al quitarlo → rechazada.
+- Pantallas `verify-accesos.cjs` sección D → **D1–D4 OK**: Equipo sembrado ve Plataforma; con otro uid en demo/meta
+  no; jugadora sin permiso no; con `admins/{uid}` sí. Las secciones A–C fallan en esta rama sola porque dependen de las
+  protecciones de sesión del PR #8: se corren de nuevo sobre el conjunto (ver la entrada de integración).
+- Riesgo `riesgo-reglas-abiertas.rules-test.mjs` (reglas abiertas como las publicadas, en emulador) → **2 de 2 pasos
+  del ataque funcionan**: un jugador crea su `admins/{uid}` y cambia `demo/meta.uids.plataforma`.
+- Salidas: project files `informes/accesos-2026-12-03/pr13-correccion/`.
+
+**Riesgo que CONTINÚA en el entorno publicado (no se tocó nada publicado):** `armapartido-demo` tiene reglas
+abiertas: cualquiera con sesión puede escribir `admins/{uid}` o `demo/meta` y así ser "plataforma" para el servidor y
+para la app. El PR #13 solo NO lo resuelve; hace falta publicar reglas que cierren esas dos fuentes (PR #11) y mover
+las escrituras de `demo/meta` del celular al servidor, todo con orden de Ber. Además las funciones viejas publicadas
+siguen aceptando el mail de plataforma sin confirmar hasta que se publiquen las de este PR.
+
+**Contratos que cambiaron:** T-D17 (ampliada), API_CONTRACTS 2.5 (nota de fuentes de autorización). Regla nueva de
+lectura de `demo/meta`.
+**Siguiente:** integrar después del PR #8 (conservar sus protecciones de sesión en `App.tsx`).
+
 ## 2026-12-03 08:40 (UY) · Claude Code · rama `claude/project-thread-sy55bm` · PR a `demo/integracion` (sin unir)
 
 Pedido de Ber del 03/12 07:31: auditar en emuladores los accesos de la app del jugador y "Armá Partido Club" para

@@ -68,6 +68,8 @@ import { TournamentsView } from './components/TournamentsView';
 import { PAGE_CONTAINER } from './lib/layout';
 import { clubAppKey, currentClubSlug, shortClubName } from './lib/appDelClub';
 import { aplicarMarcaDelClub, clubConMarca, conTextosDeMarca, marcaClub } from './lib/marcaClub';
+import { esPlataformaCliente } from './lib/plataforma';
+import { leerSenalesPlataforma } from './services/plataformaService';
 
 const PLATFORM_OWNER_EMAILS = (import.meta.env.VITE_PLATFORM_OWNER_EMAILS || '')
   .split(',')
@@ -348,16 +350,32 @@ export default function App() {
     }
   }, [activeClub]);
 
-  const isPlatformOwner = useMemo(() => {
-    if (!authUser) return false;
-    // Solo las cuentas listadas en VITE_PLATFORM_OWNER_EMAILS ven la gestión de la plataforma.
-    // Ser dueño de un club da acceso a la administración de ese club, no a la plataforma.
-    // Con el mail confirmado: registrarse con el mail de la plataforma sin confirmarlo no muestra la pantalla
-    // (auditoría 03/12/2026). Las cuentas de la demo no tienen el mail confirmado y quedan como antes.
-    const email = (authUser.email || '').toLowerCase();
-    const cuentaDemo = DEMO_MODE && email.endsWith('@demo.armapartido.com');
-    return !!email && PLATFORM_OWNER_EMAILS.includes(email) && (authUser.emailVerified || cuentaDemo);
+  // Gestión de la plataforma: misma regla que `esPlataforma` del servidor (src/lib/plataforma.ts, auditoría 03/12/2026).
+  // Ser dueño de un club da acceso a la administración de ese club, no a la plataforma. La cuenta Equipo de la demo
+  // entra solo si su uid es el sembrado en demo/meta: una cuenta nueva con ese mail (sin confirmar) no ve Plataforma.
+  // El resultado queda atado al uid: si cambia la sesión, vuelve a "no" hasta terminar de leer.
+  const [platformCheck, setPlatformCheck] = useState<{ uid: string; ok: boolean } | null>(null);
+  useEffect(() => {
+    if (!authUser) return;
+    let vivo = true;
+    void leerSenalesPlataforma(db, authUser.uid, authUser.email, DEMO_MODE).then(({ hasAdminDoc, seededPlatformUid }) => {
+      if (!vivo) return;
+      const ok = esPlataformaCliente({
+        uid: authUser.uid,
+        email: authUser.email,
+        emailVerified: authUser.emailVerified,
+        demoMode: DEMO_MODE,
+        ownerEmails: PLATFORM_OWNER_EMAILS,
+        seededPlatformUid,
+        hasAdminDoc,
+      });
+      setPlatformCheck({ uid: authUser.uid, ok });
+    });
+    return () => {
+      vivo = false;
+    };
   }, [authUser]);
+  const isPlatformOwner = !!authUser && platformCheck?.uid === authUser.uid && platformCheck.ok;
 
   // Subscribe to all operational collections of the active club
   useEffect(() => {
