@@ -27,6 +27,7 @@ Cada club tiene su app marca blanca sobre una sola plataforma multi-club. Jugado
 ## Comandos
 - `npm install --legacy-peer-deps`
 - `npm run dev` (Express + Vite), `npx vite build`, `npm run lint` (tsc)
+- `npm run check` (T-04, `scripts/check.sh`): git diff --check, lint, tsc y build de funciones, build de la app y todas las pruebas puras `scripts/test-*.ts` (excluidas con motivo en la lista `EXCLUIDAS`; hoy `test-caja.ts` por T-00). No corre emuladores: `cd functions && npm test` va aparte. Al arreglar T-00, sacar `test-caja.ts` de `EXCLUIDAS`.
 
 ## Demo (rama claude/demo)
 - Demo siempre en hora (16/11): `src/demo/demoHoy.ts` arma los turnos de hoy alrededor de la hora actual (3 canchas en juego, falta uno, deben) y el historial desde el mes anterior (Números ~68 %). Al entrar con un toque, si la demo tiene más de 2 h se rearma sola (`refreshDemoIfStale`). El reinicio escribe primero y borra después. Club de demo abierto de 8 a 24. Antes de las 8:30 el día se arma como si fueran las 9:15.

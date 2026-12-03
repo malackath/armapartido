@@ -13,6 +13,44 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-03 07:30 (UY) · Claude Code · rama `claude/project-thread-rnsn6s` · PR hacia `demo/integracion`
+
+**Hecho:** T-04. `npm run check` (script nuevo en `package.json` que llama a `scripts/check.sh`, sin dependencias
+nuevas). Corre en orden, sigue aunque un paso falle y al final da un resumen; sale con 1 si algo falló:
+`git diff --check` (lo no confirmado y los commits desde `origin/demo/integracion`) · `npm run lint` ·
+`functions: npm run typecheck` · `functions: npm run build` · `npx vite build` · cada `scripts/test-*.ts` con
+`npx tsx` (`test-clientes.ts` escribe su planilla en una carpeta temporal que se borra). Una prueba pura nueva
+`scripts/test-*.ts` entra sola. Plantilla de PR en `.github/pull_request_template.md` con la checklist de AGENTS.md §5.
+Funciona con el bash 3.2 de la Mac.
+
+**Excluido, con motivo:** `scripts/test-caja.ts` (falla conocida T-00: busca `demo_rec_7`, el anulado es
+`demo_rec_9`). Está en la lista `EXCLUIDAS` de `scripts/check.sh` y el resumen lo muestra como `EXCL.`; al cerrar
+T-00 hay que sacarlo de esa lista. No están (a propósito): `cd functions && npm test` (emuladores, Java 21, puertos)
+y `scripts/verify-*.cjs` (navegador + demo o emuladores).
+
+**Pruebas:** `npm run check` en la nube → salida 0, 18 s:
+```
+OK     git diff --check (0 s)
+OK     lint de la app (tsc) (2 s)
+OK     tipos de las funciones (tsc) (5 s)
+OK     build de las funciones (esbuild) (0 s)
+OK     build de la app (vite) (4 s)
+EXCL.  scripts/test-caja.ts: falla conocida T-00: ...
+OK     prueba pura scripts/test-clientes.ts … test-sumarse.ts (9 de 9)
+Resultado: todo OK.
+```
+Control de que detecta fallas: con un espacio sobrante en un archivo → `FALLA git diff --check` y salida 1.
+`cd functions && npm test` no se corrió (no se tocó nada de funciones ni de la app).
+
+**Contratos que cambiaron:** ninguno. `package.json`: solo el script `check` (archivo compartido, AGENTS.md §4).
+
+**Quedó a medias / riesgos:** nada. Sin CI (R-08): GitHub Actions solo si Ber lo aprueba.
+
+**Siguiente para el otro agente:** Codex: al hacer T-00, sacar `test-caja.ts` de `EXCLUIDAS`. Ambos: pegar el
+resumen de `npm run check` en cada PR.
+
+---
+
 ## 2026-12-03 05:00 (UY) · Claude Code · rama `demo/integracion` · sin PR (commits directos a la integración)
 
 Codex llegó al límite; Claude Code tomó sus tareas P0/P1 de la demo (pedido de Ber del 03/12). Resumen del estado en
