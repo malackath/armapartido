@@ -9,6 +9,10 @@ pudieron leer en vivo** desde la nube (el proxy bloquea las consultas); la §1 s
 
 ## 1. Lo que ya existe (no se rompe)
 
+Registros leídos en el panel el 03/12: `armapartido.com` y `www` → `armapartido.pages.dev`; `demo`, `losjacarandas`,
+`padelclub`, `rambla`, `club-demo` → `armapartido-demo.pages.dev`; `padelclub-web` → `sitio-padelclub.pages.dev`;
+`send`/`rsend` (Resend) y MX de Email Routing. (`losjacarandas.armapartido.com` también existe.)
+
 | Dirección | Qué es | Dónde vive |
 |---|---|---|
 | `armapartido.com` | página "Muy pronto" | Cloudflare Pages `armapartido` |
@@ -142,7 +146,9 @@ Reglas del mapa:
 
 ## 9. Pasos que Ber tiene que autorizar (en orden; nada hecho todavía)
 
-Para la demo comercial:
+Para la demo comercial (P-01 a P-03 HECHOS 03/12/2026 ~01:55 UY con orden escrita de Ber: dominios agregados a
+Pages `armapartido-demo`, CNAME `rambla` y `club-demo` → `armapartido-demo.pages.dev` con proxy creados en el panel,
+ambos en Firebase Auth; los tres en Active con candado y abriendo la demo; demo.armapartido.com sin cambios):
 - **P-01** Cloudflare → Pages → `armapartido-demo` → Dominios personalizados → agregar `rambla.armapartido.com`.
   Cloudflare crea solo el registro `CNAME rambla → armapartido-demo.pages.dev` (con proxy) y el certificado.
 - **P-02** (opcional, §4) igual con `club-demo.armapartido.com`.

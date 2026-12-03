@@ -13,6 +13,25 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-03 02:00 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR #3
+
+**Hecho:** con la frase de Ber, P-01 a P-03 de DOMINIOS.md: `rambla.armapartido.com` y `club-demo.armapartido.com`
+agregados a Pages `armapartido-demo`, CNAME creados en el panel de Cloudflare (el token de wrangler de la Mac no
+tiene permiso de DNS), autorizados en Firebase Auth `armapartido-demo` (sin quitar los 5 que estaban). Los tres
+subdominios de la demo en Active; abren la demo actual con candado. Ningún otro registro tocado (20 → 22).
+
+**Pruebas:** panel de Pages: club-demo, demo, losjacarandas, padelclub, rambla = Active; las tres direcciones abren
+la pantalla "Probá la demo".
+
+**Contratos que cambiaron:** ninguno.
+
+**Quedó a medias / riesgos:** hasta T-33/P-04 `club-demo` se lee como un club llamado "clubdemo" (sin marca: se ve
+igual que la demo). El club Rambla todavía no existe (T-06), así que `rambla` muestra la demo de Los Jacarandás.
+
+**Siguiente:** sin cambios respecto de la entrada de 01:55.
+
+---
+
 ## 2026-12-03 01:55 (UY) · Claude Code · ramas `demo/integracion` (nueva) y `claude/project-thread-dzlem4` · PR #3
 
 **Hecho:**

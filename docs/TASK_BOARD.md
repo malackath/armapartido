@@ -41,7 +41,7 @@ estado acá en su propio PR y anota en HANDOFF.md. Una tarea = una rama = un PR 
 | T-33 | Palabras reservadas `club` y `club-demo` en `appDelClub.ts` e `index.html`; manifiesto "Armá Partido Club" (`start_url=/?tab=staff`) también para `club` y `club-demo` (junto con T-14) | CC | P1 | — | pendiente |
 | T-34 | CORS de las callables: lista `ORIGENES` por entorno y `onCall({ cors: ORIGENES })` (DOMINIOS §5) | CX | P2 | — | pendiente |
 | T-35 | `APP_URL`, `WALLET_TIRA_URL` y base de Apple Wallet por entorno en `functions/.env` (demo / producción) | CX | P2 | — | pendiente |
-| T-36 | Aplicar pasos P-01 a P-04 de DOMINIOS.md (subdominios de la demo) | CC + BER | P0 | frase de Ber | pendiente |
+| T-36 | Aplicar pasos P-01 a P-04 de DOMINIOS.md (subdominios de la demo) | CC + BER | P0 | frase de Ber | P-01 a P-03 **hechos 03/12** (Active); P-04 va con la próxima publicación |
 | T-37 | Producción: `authDomain` propio en `app.armapartido.com` con reenvío `/__/auth/*` (Google en iPhone) | CC | P2 | D-09 | pendiente |
 | T-20 | Partir el bundle por rol (`import()` de Mostrador/Admin/Plataforma) | CC | P2 | — | pendiente |
 | T-21 | Mover `server.ts`, `@google/genai`, `firebase-applet-config.json` a `_a_borrar/` (sin borrar) | CC | P2 | OK de Ber | pendiente |
