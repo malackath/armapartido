@@ -1,130 +1,156 @@
-# Estado real del proyecto (03/12/2026)
+# Estado real del proyecto (03/12/2026, revisado contra el código)
 
-Base auditada: `claude/project-thread-d9thop` @ `45ac840` (= lo publicado en demo.armapartido.com el 20/11/2026).
-Leyenda: **Real** = funciona contra Firebase con lógica de verdad. **Parcial** = funciona pero con huecos.
-**Mock** = simulado o con datos fijos. **No existe** = no hay código.
+Base revisada: `demo/integracion` @ `8718892` (03/12/2026). La auditoría anterior de este archivo era sobre
+`claude/project-thread-d9thop` @ `45ac840` y quedó vieja: desde entonces se unieron los mails (4a3ata), T-03, T-03b,
+el club Rambla, el agente, los jugadores virtuales, los indicadores, el centro de control y WhatsApp del lado de
+Armá Partido. Fuentes de cada afirmación: la tabla de la sección 7 y `docs/HANDOFF.md` (entrada de esta revisión).
 
-## 1. Compilación, pruebas y despliegue (ejecutado hoy en la nube, salidas en project files `informes/auditoria-2026-12-03/salidas/`)
+## Cómo leer los estados
+
+Cada cosa lleva **un** estado. Que exista código no alcanza para decir que algo "funciona".
+
+| Estado | Qué quiere decir |
+|---|---|
+| **Publicado** | Está en internet en `armapartido-demo` (Firebase) o en Cloudflare Pages, con evidencia escrita de la publicación |
+| **Integrado y probado en emuladores** | Está en `demo/integracion` y lo cubre una prueba automática que pasa contra los emuladores de Firebase. No está en internet |
+| **Integrado, sin prueba automática** | Está en `demo/integracion`; solo compila o se miró a mano en el navegador |
+| **En PR sin unir** | Está en una rama con PR abierto; no está en `demo/integracion` |
+| **Simulado** | Hace como que pasa algo que en realidad no pasa (o lo decide una regla en vez de una persona) |
+| **Pendiente** | No hay código |
+
+## 1. Qué está publicado hoy (y qué no)
+
+| Pieza | Qué hay en internet | Fuente |
+|---|---|---|
+| App web (Cloudflare Pages `armapartido-demo`: demo, rambla, club-demo, losjacarandas, padelclub) | **La versión vieja `45ac840` (20/11)**. Ningún cambio de `demo/integracion` está publicado en la app. `rambla` y `club-demo` abren esa app vieja (sin el club Rambla) | HANDOFF 03/12 07:15 (PR #8) y 02:00 |
+| Funciones de Firebase `armapartido-demo` | **Publicación parcial, 03/12 de 06:15 a 06:22 UY**, frenada por Ber a mitad de camino. Se crearon `agenteRevisar`, `demoAvisoPrueba`, `demoCancelar`, `demoConfigGuardar`, `demoEjecutar`, `demoEscenarioCargar`, `demoForzarRespuesta`, `demoLatido`, `demoWhatsapp` y aparece `whatsappCodigo`; las existentes se actualizaron a `demo/integracion` `8718892`, con `DEMO_ENV=1`. `waEntrada` no se publicó (no se exporta sin `WHATSAPP=1`). Ber decidió (06:28) dejarlas así | HANDOFF 03/12 07:15 (rama `claude/T-14-instalaciones`, PR #8) |
+| Reglas e índices de Firestore de la demo | **Las viejas y abiertas** (`allow read, write: if request.auth != null`, archivo en la Mac). Las reglas nuevas del repo (`agentDecisions`, `kpis`, `slotLocks`, reserva directa solo por el servidor) **no** están publicadas | HANDOFF 07:15 ("no hay evidencia de que se subieran"); memoria del proyecto `reglas-demo-rambla` |
+| Club Rambla Pádel (`rambla_padel`) en Firestore | **No cargado** (no se corrió `demoEscenarioCargar` en la demo) | HANDOFF 07:15 |
+| Mails (`mailConfirmarCuenta`, `mailPrueba`) | Publicados desde el 17/11 (rama 4a3ata, hoy dentro de `demo/integracion`) | HANDOFF 01:55; memoria `mails-resend` |
+| Push al celular | **No**: la demo no tiene la clave VAPID (T-11 pendiente) | TASK_BOARD T-11 |
+| WhatsApp 094 | Lo único publicado es el cambio del Worker de **otro proyecto** (`correo-malackath`, D-07: se sacó la demo simulada "canchas" del menú). El puente Worker → Armá Partido (T-30) no existe | HANDOFF 01:40; TASK_BOARD T-30 |
+
+Consecuencia práctica: en internet conviven la app vieja (que todavía escribe las reservas directas y las
+cancelaciones desde el celular, sin candado) con funciones nuevas que sí usan candado. Las funciones nuevas ven las
+reservas viejas (comparan con las reservas vivas de la misma cancha), pero una reserva escrita por la app vieja no pasa
+por la transacción, así que en la demo publicada el "sin duplicaciones" **no** está garantizado.
+
+## 2. Compilación y pruebas (corridas en esta revisión, sobre `8718892`, en la nube)
 
 | Comando | Resultado |
 |---|---|
-| `npm install --legacy-peer-deps` y `cd functions && npm install` | OK (avisos de paquetes deprecados de OpenTelemetry, sin errores) |
-| `npm run lint` (tsc de la app) | OK, 0 errores, 1,5 s |
-| `cd functions && npx tsc --noEmit` | OK, 0 errores |
-| `npx vite build` | OK en 0,9 s. Bundle único `index-*.js` de 1,75 MB (516 KB gzip): aviso de chunk > 500 KB. PWA: 38 entradas precacheadas (2,67 MB) |
-| `cd functions && npm test` (emuladores auth+firestore+functions, con `SIN_DISPARADORES=1` en `functions/.env.local`) | **118 OK, 0 fallas**, 1 min 31 s: armado 18, falta uno/turnos libres A/E/H 27, guardia G 5, clientes/importar C/I/S 15, resultados R/RE 18, invitados IN 7, billetera W 12, pareja PE 16 |
-| `npx tsx scripts/test-simulador.ts` | OK S1–S5 |
-| `npx tsx scripts/test-planificador.ts` | OK P1–P11 |
-| `npx tsx scripts/test-resultados.ts` | OK C1–C6 |
-| `npx tsx scripts/test-pareja-fija.ts` | 16 de 16 |
-| `npx tsx scripts/test-sumarse.ts` | 13 de 13 |
-| `npx tsx scripts/test-parejas-demo.ts` | Todo OK |
-| `npx tsx scripts/test-clientes.ts <carpeta>` | 30 bien, 0 mal |
-| `npx tsx scripts/test-caja.ts <carpeta>` | **7 OK y 1 FALLA**: "el anulado no cuenta". La prueba busca `demo_rec_7` pero desde el 16/11 (commit 9bd7b59) el recuperado anulado de la demo es `demo_rec_9`. Es la prueba la que quedó vieja, no la lógica. No corre en `npm test`. Tarea T-00 |
-| Pruebas Playwright `scripts/verify-*.cjs` | No corridas hoy: necesitan la demo o los emuladores cargados y navegador; documentadas en CLAUDE.md |
-| CI | **No hay** (no existe `.github/`). Todo se corre a mano |
-| Despliegue | Demo publicada desde la Mac de Ber (Cloudflare Pages + `firebase deploy`). `demo-build` en la Mac está en `d9thop @ 45ac840`. No hay despliegue automático |
+| `npm run lint` (tsc de la app) | OK, salida 0 |
+| `cd functions && npx tsc --noEmit` | OK, salida 0 |
+| `npx vite build` | OK. Un solo `index-*.js` de 1,76 MB (520 KB gzip), aviso de chunk > 500 KB. PWA: 38 entradas precacheadas (2,68 MB) |
+| `cd functions && npm test` (emuladores auth + firestore + functions, `SIN_DISPARADORES=1`) | **Salida 0: 150 renglones OK, 0 FALLA**. Incluye reservas RC1–RC6, agente y demo 11/11, WhatsApp 15/15 |
+| `npx tsx scripts/test-demo-agente.ts` | 41 OK, 0 fallas |
+| `npx tsx scripts/test-conversacion.ts` | 12/12 OK |
+| `test-planificador`, `test-simulador`, `test-resultados`, `test-parejas-demo` | OK |
+| `test-pareja-fija` 16/16 · `test-sumarse` 13/13 · `test-clientes` 30/30 | OK |
+| `npx tsx scripts/test-caja.ts <carpeta>` | **7 OK y 1 FALLA** ("el anulado no cuenta"): la prueba busca `demo_rec_7` y el recuperado anulado es `demo_rec_9`. El arreglo está en el PR #6 (Codex, T-00), **sin unir** |
+| Pruebas de navegador `scripts/verify-*.cjs` | No corridas en esta revisión. `verify-reservas.cjs` (T-03b) y `verify-demo-ia.cjs` (10 escenarios) existen; según HANDOFF 05:00, `verify-demo-ia.cjs` está escrito pero **todavía no tiene una corrida completa registrada** |
+| CI | **No hay** (no existe `.github/`). `npm run check` está en el PR #9, sin unir |
 
-## 2. Ramas
+## 3. Ramas y PR que tocan este estado
 
-- **Rama completa**: `claude/project-thread-d9thop` (contiene a `main` y a casi todas las ramas de trabajo).
-- Ramas con trabajo que **no** está en la rama completa:
-  - `claude/project-thread-4a3ata`: módulo de mails con Resend (`functions/src/mail*`, `notify.ts` con envío de mail,
-    `scripts/probar-mail.ts`). Las funciones `mailConfirmarCuenta` y `mailPrueba` **están publicadas** en
-    armapartido-demo pero su código no está en la rama completa. Riesgo: un `deploy --only functions` desde d9thop
-    pregunta si borrarlas (la publicación del 20/11 las dejó intactas desplegando por nombre).
-  - `claude/project-thread-a0m9wx`: insignias 3ra y 5ta con número oscuro (contraste). 1 archivo.
-  - `claude/project-thread-usjiit`: video de fondo de Torneos (Ber descartó los videos flojos).
-  - `claude/project-thread-jhk7er`: plantilla de sitio web estático por club (`sitios/`).
-- `main` (15/11) está muy atrasada. Nada se une a `main` sin OK de Ber.
+- `demo/integracion` es la rama de integración (contiene `d9thop`, `a0m9wx`, `4a3ata`, T-03 de Codex y el trabajo de
+  Claude Code del 03/12). `main` sigue atrasada (15/11).
+- PR abiertos hacia `demo/integracion`, **sin unir**: #5 (Codex, separar Consulta), #6 (T-00, `test-caja`),
+  #8 (T-14/T-33: las dos instalaciones y la membresía propia), #9 (T-04, `npm run check`).
+- Fuera de la integración siguen `usjiit` (video de Torneos, descartado) y `jhk7er` (sitio web por club).
 
-## 3. Funcionalidades
+## 4. Funcionalidades
 
-### Jugador (PWA)
-| Función | Estado | Notas |
+### Reservas (T-03 y T-03b)
+| Camino | Estado | Detalle verificado en el código |
 |---|---|---|
-| Registro y perfil (categoría 1ra–7ma, 5 preguntas "no sé mi categoría", lado, mano, disponibilidad) | Real | `RegistroFlow.tsx`, `registro.ts` |
-| Sumarse a un club (abierto / solo clientes del club) | Real | callable `clubSumarme` |
-| Reservar cancha | **Parcial** | T-03 agrega callables y candado transaccional en servidor; el cliente todavía escribe directo hasta T-03b |
-| Cancelar reserva / lista de espera | Parcial | Cliente; avisos de lista de espera escritos desde el cliente |
-| Armar partido (pedido semanal o del día, con pareja) | Real | servidor (`armado*`) |
-| Responder propuesta (aceptar/rechazar) | Real | `armadoResponder` |
-| Falta uno: "Me sumo", "No puedo", link para compartir sin cuenta | Real | `fill.ts` |
-| Suplente de guardia | Real | `guardia.ts` |
-| Pareja fija con búsqueda semanal | Real | `parejaFija.ts` |
-| Resultados (uno carga, rival confirma 48 h), racha, sugerencia de categoría | Real | `resultados.ts` |
-| Invitaciones de otros clubes (modo invitados) | Real | `invitados.ts` |
-| Torneos (inscripción en pareja, cuadro) | Parcial | Todo en el cliente (`createTournament`, `closeRegistrationAndDraw`) |
-| Amigos, "prefiero no jugar con" | Real | |
-| Cuponera en el celular (QR) | Real | Google/Apple Wallet **apagadas** (faltan cuentas) |
-| Bandeja de avisos en la app | Real | `clubs/{club}/notifications` en tiempo real |
-| Push al celular | **Parcial** | Código completo, pero la demo **no tiene `VITE_FIREBASE_VAPID_KEY`**: hoy no llega ningún push. En iPhone exige iOS 16.4+ y la app instalada en la pantalla de inicio |
-| WhatsApp | **Mock fuera del repo** | El 094 202 607 tiene un perfil "Reservar una cancha (Armá Partido)" en el Worker `correo-malackath` (otro proyecto) que es una IA con clubes inventados, sin conexión con Firebase. Auditoría en docs/WHATSAPP.md |
-| Mails | **No existe en la rama completa** | `emailSent: true` en los avisos es engañoso: solo marca el canal; no sale ningún mail (Resend vive en 4a3ata) |
-| Pagar con Mercado Pago | **Mock** | `MercadoPagoModal.tsx` dice "Checkout Mercado Pago (Simulado)" |
-| Instalar como PWA | Real | manifiesto + apple-touch-icon; manifiesto por club en `public/clubes/<slug>/` |
+| Candado por turno `slotLocks` y `reservarConCandadoEnTx` | **Integrado y probado en emuladores** (RC1–RC6, incluida la carrera de 50 intentos) | `functions/src/reservas.ts`. Dentro de la transacción mira los candados, las reservas vivas de la misma cancha (también las viejas sin candado) y que ningún jugador quede en dos lugares (`busyUidsAt`). Lo usan armado (`engine.ts`), Falta uno y turnos libres (`fill.ts`), Llenar con la app (`hueco.ts`) e importación de turnos fijos (`importar.ts`) |
+| Reserva directa del jugador y del Mostrador | **Integrado**; servidor probado en emuladores (RC1, RC4); pantalla probada solo con `verify-reservas.cjs` contra emuladores (6/6 según TASK_BOARD; no re-corrido hoy). **No publicado en la app** | `createDirectBooking` y `createCounterBooking` llaman a `reservaCrear`; `cancelBooking` llama a `reservaCancelar` (libera el candado, devuelve la seña y avisa a la lista de espera desde el servidor) |
+| Reglas del repo | Integrado, no publicado | `firestore.rules`: el jugador ya no puede crear reservas `direct`; `slotLocks` cerrado a la app |
+| Caminos que **todavía** escriben reservas desde el cliente, sin candado | Integrado (sin cambio) | Turnos fijos (`createFixedBooking` en `cajaService.ts`), cuadro de torneos (`closeRegistrationAndDraw`), datos de ejemplo del prototipo. Las reglas del repo dejan a encargados y admin crear reservas directo y a miembros cambiar `status` de las suyas |
 
-### Club (Mostrador / Admin / Cantina)
-| Función | Estado | Notas |
+### Agente "IA" (T-07, T-08, T-13)
+| Pieza | Estado | Detalle |
 |---|---|---|
-| Mostrador: canchas en vivo, grilla, reservas, cobros, pantalla completa | Real (reserva sin candado) | `StaffCounterView.tsx` (1.700 líneas) |
-| "Llenar con la app" un turno libre | Real | `huecoLlenar`; `huecoSimular` hace contestar a jugadores ficticios (ver riesgo R-05) |
-| "Llenar turnos libres" automático (9:00 y 14:00) | Real, apagado por defecto | `autofill.ts` |
-| Caja del día, cantina, cuenta del turno, seña, turnos fijos | Real (cliente) | `cajaService.ts` |
-| Clientes, cuponeras, saldo, venta suelta, libro, importar planilla | Real | |
-| Números (KPIs) e informe del mes | Parcial | Cálculo real en `caja.ts`/`clientes.ts`; la "foto del día 1" y el mail del informe no existen en servidor |
-| Turnos recuperados (`recoveries`) | Real | los escribe el servidor de Falta uno; el informe solo suma los contados |
-| Apariencia (marca del club) con revisión de plataforma | Real | `marca.ts` |
-| Tu app (QR, cartel, story, ícono del club) | Real | |
-| Validar jugadores contra la lista del club | Real | `sumarse.ts` |
+| Motor | **Integrado y probado en emuladores** (AG1–AG11, WA9b, WA10; puras 41/41) | `functions/src/agente.ts`. Es un **motor de reglas determinista, sin modelo de lenguaje** (D-01). La "capa LLM" (`CONVERSACION_LLM`) solo está mencionada en un comentario de `conversacion/reglas.ts`; no hay código |
+| Cuándo corre | Integrado | Al cargar un escenario, con el botón (`agenteRevisar`) y en el reloj **cada 5 minutos** solo en clubes con `agent.enabled` (`clock.ts`). Con el centro de control abierto, el latido (`demoLatido`, cada 5 s) procesa virtuales, decisiones e indicadores, pero no vuelve a correr el agente |
+| Registro y explicación de decisiones | Integrado y probado en emuladores (AG6) | `clubs/{club}/agentDecisions` (solo servidor; lectura staff/plataforma en las reglas del repo); texto en `src/lib/explicarDecision.ts`; pantalla Admin → "Decisiones de la IA" |
+| En internet | Las funciones están publicadas (06:15–06:22) pero **ningún club publicado tiene el agente encendido** (Rambla no está cargado), así que no corre | §1 |
 
-### Plataforma
+### Club Rambla Pádel y jugadores virtuales (T-05, T-06, T-09)
+| Pieza | Estado | Detalle |
+|---|---|---|
+| Club Rambla (`rambla_padel`, 4 canchas) y 4 escenarios (`base`, `hora_pico`, `cancelacion`, `lluvia`) | **Integrado y probado en emuladores** (AG1, AG9, AG10) | `src/demo/escenarios/rambla.ts`, `functions/src/demo.ts` (`loadScenario`). La carga escribe también los `slotLocks` y no toca Los Jacarandás ni Club del Parque (AG9, WA13). **No cargado en la demo publicada** |
+| 150 jugadores virtuales `demo-v001…v150` | Integrado y probado (puras + AG1) | `src/demo/escenarios/jugadores.ts`, generados con semilla |
+| Respuesta de los virtuales | **Simulado** (a propósito y etiquetado "Virtual") | `virtualAnswer`: 65 % aceptan, 10 % no contestan, demora 15–60 s, dejan el último lugar 3 min. Actúan por los caminos reales (`claimSeat`/`declineInvite`). Solo con `DEMO_ENV=1` y club `isDemo` (AG11) |
+| Velocidad x10/x60 (T-12/T-26) | **Pendiente** | La demo corre en tiempo real |
+
+### Indicadores (T-10)
+| Pieza | Estado | Detalle |
+|---|---|---|
+| `clubs/{club}/kpis/live` | **Integrado y probado** (KP1–4 puras, AG7 emuladores) | `updateLiveKpis` + `computeLiveKpis`: ocupación del día y de la semana, recuperado (hoy, mes, pendiente de hoy), partidos generados, avisos mandados/ganados/rechazados/sin respuesta, efectividad, mediana de llenado, decisiones del día. Se recalcula cuando el agente abre algo o cambia una decisión, cada 30 min en el reloj, y desde el latido |
+| Pantallas | Integrado, sin prueba automática (navegador a mano) | Admin → "Panel en vivo" y el centro de control |
+| Números e informe del mes (clubes comunes) | Integrado (sin cambio) | Cálculo en `caja.ts`/`clientes.ts`; foto del día 1 y mail del informe no existen en el servidor |
+
+### Centro de control (T-17) y WhatsApp (T-28, T-29, T-32)
+| Pieza | Estado | Detalle |
+|---|---|---|
+| Centro de control | Integrado, sin prueba automática de pantalla (capturas a mano; `verify-demo-ia.cjs` sin corrida completa registrada) | `src/components/demo/CentroDeControl.tsx`: escenario y reinicio, agente, virtuales, forzar respuesta, simular cancelación, aviso de prueba, probador de WhatsApp, indicadores, registro en vivo |
+| WhatsApp del lado de Armá Partido | **Integrado y probado en emuladores** (WA1–WA13, WA9b, WA11b; conversación 12/12) | `functions/src/whatsapp.ts`, `conversacion/reglas.ts`: vincular con código, Me sumo / No puedo, Quiero jugar, Mis partidos, Bajarme |
+| WhatsApp real de punta a punta | **Pendiente** | Falta el puente en el Worker de otro proyecto (T-30) y el secreto `WA_PUENTE_SECRET`; sin eso los avisos quedan `sin_puente` (no se simula el envío, WA12) |
+
+### Las dos instalaciones (T-14/T-33)
+| Pieza | Estado | Detalle |
+|---|---|---|
+| Alias `club-demo` → club Rambla | Integrado | `ALIASES` en `src/lib/appDelClub.ts` e `index.html` |
+| App del jugador "Rambla · Armá Partido" y app de la compu "Armá Partido Club" (`/?tab=staff`), manifiestos e íconos propios | **En PR #8 sin unir** | `public/clubes/rambla/` y `public/clubes/clubdemo/` **no existen** en `demo/integracion`. Según HANDOFF 07:15, `verify-instalaciones.cjs` dio 23/23 contra emuladores, simulando el iPhone con una ventana de 390 px: **no se probó instalar en un iPhone ni en una Mac reales** |
+| Membresía propia atada a club y cuenta (no mostrar gestión sin rol confirmado) | En PR #8 sin unir | commit `6bc74e7` |
+
+### Jugador, club y plataforma (lo que ya existía, revisado solo donde cambió)
 | Función | Estado |
 |---|---|
-| Lista de clubes y planes US$39/59 | Real (lectura) |
-| Cobro de la cuota al club | **Mock** (`processClubSubscriptionCharge` marca "active" y escribe un pago) |
-| Revisión de marcas | Real |
+| Registro, perfil, sumarse, armar partido, Falta uno, suplente, pareja fija, resultados, invitados, amigos, cuponera con QR, bandeja de avisos | Integrado y probado en emuladores (`npm test`); publicado en la versión vieja de la app |
+| Torneos | Integrado; inscripción y cuadro en el cliente, reservas del cuadro sin candado |
+| Mails con Resend | Integrado (ya no es solo de 4a3ata) y publicado (`mailConfirmarCuenta`, `mailPrueba`). `notify.ts` manda mail en los avisos que lo llevan (`CHANNELS`), solo a mails verificados y, en la demo, solo a `MAIL_SOLO_A` |
+| Push | Código integrado; **sin VAPID en la demo**, no llega ningún push (T-11) |
+| Google/Apple Wallet | Integrado y **apagado** (faltan cuentas) |
+| Mercado Pago del jugador y cobro de la cuota al club | **Simulado** (`MercadoPagoModal.tsx` "Simulado"; `processClubSubscriptionCharge` marca "active") |
+| Instalar como PWA | Integrado y publicado (manifiesto general + manifiesto por club en `public/clubes/<slug>/`) |
 
-### Lo pedido para la demo comercial (FASE 3/5)
-| Pieza | Estado |
+## 5. Datos de demo
+- Los Jacarandás (`src/demo/*`, 39 jugadores: 6 cuentas + 33 ficticios) y Club del Parque (5) siguen como antes:
+  mundo rearmado alrededor de la hora actual desde el celular (`refreshDemoIfStale`, `resetDemo.ts`).
+- Club Rambla: lo carga el servidor (`demoEscenarioCargar`), con 150 virtuales `demo-v*`.
+- Jugadores ficticios (`demo-*`, `demo_*`) no reciben push (`isFakePlayer` en `functions/src/admin.ts`).
+
+## 6. Riesgos y deuda técnica (revisados contra el código)
+| Id | Riesgo | Estado hoy |
+|---|---|---|
+| R-01 | Reglas de la demo abiertas y clave de las cuentas demo en el bundle | **Abierto**. Propuesta T-15 en rama `claude/project-thread-h1t59i`, sin publicar |
+| R-02 | El cliente escribía las reservas directo | **Resuelto en `demo/integracion`** (T-03b), **no en internet** (app vieja). Quedan sin candado turnos fijos y torneos |
+| R-03 | Sin push en la demo (falta VAPID) | Abierto (T-11) |
+| R-04 | Código de mails publicado pero fuera de la rama completa | **Resuelto**: 4a3ata está en `demo/integracion` |
+| R-05 | `huecoSimular` no exige modo demo | **Abierto**. El código (`index.ts` → `simulateAnswers` en `hueco.ts`) solo pide `requireStaff`; no llama a `requireDemoClub`. TASK_BOARD marca T-02 como hecha, pero esa parte no está |
+| R-05b | Cualquier miembro puede responder o bajar por un jugador ficticio | **Abierto**. `canActFor` y `armadoResponder` (`index.ts`) siguen aceptando `isFakePlayer(target)` para cualquier miembro. La otra mitad de T-02 (funciones `demo*` solo con `DEMO_ENV=1` y club demo) sí está (AG11) |
+| R-06 | `new Date()` disperso | Abierto (T-12 no hecha) |
+| R-07 | Bundle de 1,76 MB | Abierto (T-20) |
+| R-08 | Sin CI | Abierto; `npm run check` en PR #9 sin unir |
+| R-09 | Sobras del prototipo (`server.ts`, `express`, `@google/genai`, `firebase-applet-config.json`) | Abierto, siguen en el repo |
+| R-11 | Caja, torneos, turnos fijos y anotarse en lista de espera desde el cliente | Abierto (cancelar y avisar a la lista de espera ya van por el servidor) |
+| R-12 | El reloj recorre todos los clubes cada minuto | Abierto; el agente solo corre cada 5 min y solo en clubes con agente |
+| R-13 | `test-caja.ts` falla por un id viejo | Abierto en `demo/integracion`; arreglo en PR #6 |
+| R-14 | **Nuevo**: app vieja publicada con funciones nuevas publicadas | Las reservas de la app vieja no pasan por el candado (ver §1). Se resuelve publicando la app con orden de Ber (T-25) |
+
+## 7. Fuentes comprobadas en esta revisión
+| Afirmación | Dónde se comprobó |
 |---|---|
-| Club ficticio de 4 canchas | Existe Los Jacarandás (4 canchas, 39 jugadores: 6 cuentas + 33 ficticios) y Club del Parque (5) |
-| 150 jugadores con preferencias e historial | **No existe** (máx. 33 ficticios, sin generador) |
-| Jugador real de Ber en iPhone con push | **No existe** la cuenta; push sin VAPID |
-| Jugadores virtuales que aceptan/rechazan con reglas configurables | **Parcial**: `huecoSimular` hace "ganar" lugares a ficticios a pedido, sin probabilidad, demora ni rechazo; en propuestas de armado un encargado puede contestar a mano por un ficticio (`armadoResponder` lo permite con `isFakePlayer`), pero nadie lo hace solo |
-| Agente que detecta oportunidades solo | **Parcial**: turnos libres automáticos solo a las 9:00 y 14:00, con ≥ 6 candidatos y 60 min de anticipación; no hay detección continua |
-| Registro y explicación de cada decisión | **No existe** (el puntaje se calcula y se descarta) |
-| Centro de control (reiniciar escenario, acelerar tiempo, cancelaciones, correr automatizaciones) | **Parcial**: solo "Reiniciar demo" (cliente, borra y recarga) y "Revisar ahora" de turnos libres |
-| Indicadores en tiempo real (ocupación, recuperado, partidos generados, efectividad) | **Parcial**: Números y el informe calculan ocupación y recuperado; no hay efectividad del matchmaking ni panel "en vivo" |
-| PWA de admin instalable en Mac | Parcial: es la misma PWA; no hay un ícono/manifiesto "app del club" separado |
-| Reserva sin duplicaciones | **Parcial** (solo los caminos del servidor) |
-
-## 4. Datos mock / de demo
-- `src/demo/*`: mundo ficticio rearmado alrededor de la hora actual (`demoHoy.ts`), se rearma solo si tiene > 2 h.
-- Jugadores ficticios con uid `demo-pNN`, `demo-qNN` (no reciben push: `isFakePlayer` en `functions/src/admin.ts`).
-- `seedPilotDataIfNeeded` (fuera de demo) siembra datos del prototipo de AI Studio.
-- Mercado Pago y cobro de cuota: simulados.
-
-## 5. Riesgos y deuda técnica (ordenados por impacto en la demo)
-| Id | Riesgo | Impacto | Propuesta |
-|---|---|---|---|
-| R-01 | Reglas de Firestore de la demo abiertas (`allow read, write: if request.auth != null`) y clave de las cuentas demo visible en el bundle | Cualquiera puede leer/borrar la demo; no prueba la seguridad real | Reglas del repo + excepciones de demo (T-15). Sin datos reales en la demo |
-| R-02 | El cliente todavía no llama las nuevas callables de reserva | Hasta T-03b, app/mostrador conservan la escritura vieja | Servidor, candados y callables hechos en T-03; conectar servicios en T-03b |
-| R-03 | Sin push en la demo (falta VAPID) | Criterio 4 | Generar la clave pública Web Push en Firebase (gratis) y sumarla al build (T-11) |
-| R-04 | Código de mails publicado pero fuera de la rama completa | Un deploy puede borrar funciones vivas | Unir 4a3ata a la rama de integración (T-01) |
-| R-05 | `huecoSimular` no comprueba que sea la demo | En producción un encargado podría "simular" | Exigir modo demo en el servidor (T-02) |
-| R-05b | Cualquier miembro puede responder/bajar por un jugador ficticio (`canActFor` e `armadoResponder` aceptan `isFakePlayer`) | Con 150 virtuales, un jugador podría manipular la demo | Limitar a staff/plataforma en clubes de demo (T-02) |
-| R-06 | Mucho uso de `new Date()` disperso | Acelerar el tiempo es invasivo | Comprimir plazos por configuración de demo en vez de mover el reloj (AI_AGENT §5) |
-| R-07 | Bundle de 1,75 MB | Primera carga lenta en celular | Partir por rol con `import()` (P2, T-20) |
-| R-08 | Sin CI | Regresiones silenciosas entre Claude y Codex | Script único `npm run check` + checklist de PR (T-04). GitHub Actions solo si Ber lo aprueba (minutos de Actions) |
-| R-09 | `server.ts`/Express, `@google/genai`, `firebase-applet-config.json` del prototipo | Confusión, peso | Mover a `_a_borrar/` con OK (no se borra nada) (T-21) |
-| R-10 | `computePlayerLevel` (nivel decimal) sigue calculándose para equilibrar | Regla de Ber: sin nivel decimal en la UI | Verificar que no se muestre; no tocar sin decisión |
-| R-11 | Escritura de caja, torneos y lista de espera desde el cliente | Integridad con reglas abiertas | Fuera del alcance de la demo |
-| R-12 | El reloj recorre todos los clubes cada minuto | Costo al crecer | Con 2–3 clubes de demo no importa; vigilar |
-| R-13 | `test-caja.ts` falla por un id viejo | Falsa alarma | T-00 |
-
-## 6. Dependencias externas
-Firebase (Auth, Firestore, Functions, Storage, FCM, Secret Manager, Cloud Scheduler) en Blaze con alerta de US$5;
-Cloudflare (Pages, DNS, Email Routing); Resend (mails, cuenta gratis); Google Fonts; Google Maps por link (sin API);
-Google/Apple Wallet (apagadas); WhatsApp Cloud API de Meta (número 094 202 607, administrado por el Worker
-`correo-malackath` de otro proyecto, ver docs/WHATSAPP.md). Nada de esto se reemplaza para la demo.
+| Reserva directa, del Mostrador y cancelación por el servidor | `src/services/firestoreService.ts` (`createDirectBooking`, `createCounterBooking`, `cancelBooking`) |
+| Candado y qué caminos lo usan | `functions/src/reservas.ts`; usos en `engine.ts`, `fill.ts`, `hueco.ts`, `importar.ts`, `index.ts` |
+| Caminos del cliente sin candado | `src/services/cajaService.ts` (`createFixedBooking`), `firestoreService.ts` (`closeRegistrationAndDraw`), `firestore.rules` (`match /bookings`) |
+| Agente cada 5 min y latido cada 5 s | `functions/src/clock.ts` (paso 8), `CentroDeControl.tsx` (`setInterval` 5000), `index.ts` (`demoLatido`) |
+| Virtuales solo en modo demo | `functions/src/demo.ts` (`demoEnvOn`, `requireDemoClub`), `clock.ts` |
+| Sin LLM | búsqueda de `anthropic`, `openai`, `genai`, `CONVERSACION_LLM` en `functions/src` y `src` (solo un comentario) |
+| R-05 y R-05b abiertos | `functions/src/index.ts` (`huecoSimular`, `canActFor`, `armadoResponder`), `functions/src/hueco.ts` |
+| Dos instalaciones fuera de la base | `ls public/clubes` en `8718892` (solo `losjacarandas`, `padelclub`); diff con `origin/claude/T-14-instalaciones` |
+| Publicación parcial de funciones | `docs/HANDOFF.md` de la rama `claude/T-14-instalaciones` (entrada 03/12 07:15) |
+| Pruebas | salidas completas en project files `informes/revision-docs-2026-12-03/salidas/` |

@@ -13,6 +13,58 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-03 07:50 (UY) · Claude Code · rama `claude/docs-estado-arquitectura` · PR a `demo/integracion` (sin unir)
+
+Pedido de Ber del 03/12 07:31: comparar `CURRENT_STATE.md` y `ARCHITECTURE.md` con el código y corregir solo lo
+verificable. **Solo documentación**: no se tocó código, contratos, reglas ni nada publicado.
+
+**Hecho:** `CURRENT_STATE.md` reescrito sobre `demo/integracion` @ `8718892` con estados separados (publicado /
+integrado y probado en emuladores / integrado sin prueba automática / en PR sin unir / simulado / pendiente).
+`ARCHITECTURE.md` corregido donde contradecía el código: reservas por el servidor (T-03b), tabla de §6, agente, virtuales,
+indicadores, mails integrados, 49 callables, entornos y lo publicado.
+
+**Fuentes comprobadas (código en `8718892`):**
+- T-03b: `src/services/firestoreService.ts` → `createDirectBooking`/`createCounterBooking` llaman `reservaCrear`,
+  `cancelBooking` llama `reservaCancelar`. Candado: `functions/src/reservas.ts`, usado en `engine.ts`, `fill.ts`,
+  `hueco.ts`, `importar.ts`, `index.ts`. Siguen sin candado, desde el cliente: `createFixedBooking` (`cajaService.ts`)
+  y `closeRegistrationAndDraw` (torneos). `firestore.rules`: el jugador ya no crea `direct`; staff/admin sí.
+- Agente: `functions/src/clock.ts` paso 8 (cada 5 min, solo `agent.enabled`); `demoLatido` cada 5 s desde
+  `CentroDeControl.tsx` (virtuales, decisiones, indicadores; no corre el agente). Sin LLM: solo un comentario sobre
+  `CONVERSACION_LLM` en `conversacion/reglas.ts`.
+- Virtuales: `functions/src/demo.ts` (`demoEnvOn`, `requireDemoClub`), `src/demo/escenarios/virtuales.ts`.
+- Indicadores: `updateLiveKpis` (`agente.ts`) + `src/lib/indicadores.ts` → `kpis/live`.
+- Dos instalaciones: `public/clubes/` en `8718892` solo tiene `losjacarandas` y `padelclub`; `rambla/` y `clubdemo/`
+  están solo en `origin/claude/T-14-instalaciones` (PR #8).
+- Publicado: la publicación parcial de funciones del 03/12 06:15–06:22 y que Pages sigue en `45ac840` salen de la
+  entrada 07:15 de HANDOFF en la rama del PR #8 (no se consultó nada externo nuevo en esta revisión).
+
+**Hallazgos que cambian lo que decían los docs:**
+- **R-05 y R-05b siguen abiertos**, aunque TASK_BOARD marca T-02 como hecha: `huecoSimular` solo pide `requireStaff`
+  (no `requireDemoClub`), y `canActFor`/`armadoResponder` dejan a cualquier miembro actuar por un `isFakePlayer`.
+  La mitad de T-02 que sí está: las callables `demo*` exigen `DEMO_ENV=1` y club demo (AG11). No toqué TASK_BOARD.
+- **R-04 resuelto** (mails en la integración). **R-02 resuelto en el código, no en internet** (app vieja publicada).
+- **Riesgo nuevo R-14**: en internet conviven la app vieja (reservas directas desde el celular, sin candado) y
+  funciones nuevas con candado.
+- `DEVELOPMENT_STATUS.md` dice "Nada publicado"; ya no es exacto por la publicación parcial de funciones. No lo
+  toqué (fuera del pedido).
+
+**Pruebas (en la nube, sobre `8718892`; salidas en project files `informes/revision-docs-2026-12-03/salidas/`):**
+`npm run lint` → 0 · `cd functions && npx tsc --noEmit` → 0 · `npx vite build` → 0 (index 1,76 MB, aviso conocido) ·
+`cd functions && npm test` → salida 0, 150 renglones OK, 0 FALLA (RC1–RC6, agente 11 OK, WhatsApp 15/15) ·
+`test-demo-agente` 41 OK · `test-conversacion` 12/12 · planificador, simulador, resultados, parejas-demo OK ·
+pareja fija 16/16 · sumarse 13/13 · clientes 30/30 · `test-caja` → falla conocida T-00 (arreglo en PR #6).
+No corrí pruebas de navegador (`verify-*.cjs`).
+
+**Contratos que cambiaron:** ninguno.
+
+**Quedó a medias / riesgos:** cuando se unan los PR #6, #8 y #9, actualizar CURRENT_STATE §3 y §4.
+
+**Siguiente para Codex:** cerrar R-05/R-05b (`requireDemoClub` en `huecoSimular`; actuar por ficticios solo
+staff/plataforma en clubes demo) o corregir el estado de T-02 en TASK_BOARD.
+**Siguiente para Claude Code:** sin cambios respecto de la entrada de PR #8.
+
+---
+
 ## 2026-12-03 05:00 (UY) · Claude Code · rama `demo/integracion` · sin PR (commits directos a la integración)
 
 Codex llegó al límite; Claude Code tomó sus tareas P0/P1 de la demo (pedido de Ber del 03/12). Resumen del estado en
