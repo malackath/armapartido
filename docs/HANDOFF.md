@@ -13,6 +13,40 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-03 06:10 (UY) · Codex · rama `codex/T-38-separacion-proyectos` · sin PR todavía
+
+**Hecho:** por pedido de Ber, separación explícita de productos en `docs/PROJECT_SCOPE.md` y AGENTS.md.
+Consulta queda en su carpeta/repo local propios (`Agenda Pacientes`, rama `desarrollo`, commit `08203fc`), con
+HANDOFF independiente, sin remoto y con base/clave/copias ignoradas. No se copiaron código ni datos odontológicos
+a Armá Partido. Este trabajo vuelve a centrarse en la demo comercial de pádel.
+
+Referencias remotas actualizadas y base vigente `origin/demo/integracion` @ `4e1ab44`. PR #4 verificado como
+integrado; T-03b contrastada en los tres servicios del cliente. Existen Rambla, agente, virtuales, indicadores y
+centro de control: no rehacer T-05 a T-10 ni sus pantallas. PR #3 continúa abierto en borrador y no se tocó.
+
+**Pruebas:** `npm run lint` → OK · `npm run typecheck --prefix functions` → OK ·
+`npm run build --prefix functions` → OK · `node_modules/.bin/vite build` → OK (aviso conocido de bundle grande) ·
+`scripts/test-demo-agente.ts` → 41 OK · `scripts/test-conversacion.ts` → 12/12 OK ·
+`DEMO_ENV=1 npm test` en functions (Java y emuladores locales, proyecto `demo-armapartido`) → salida 0:
+suite completa aprobada, RC1–RC6 incluyendo 50 intentos, agente 11/11 y WhatsApp 15/15. Estas últimas pruebas
+ejecutan la lógica en emuladores; no usan el número ni envían mensajes. No hubo deploy ni cambios de servicios.
+La suite odontológica (31 pruebas) corresponde a su entrega anterior y no se atribuye a Armá Partido.
+
+**Contratos que cambiaron:** ninguno. Solo documentación y delimitación del alcance.
+
+**Quedó a medias / riesgos:** CURRENT_STATE.md y ARCHITECTURE.md conservan afirmaciones anteriores a T-03b y al
+agente; API_CONTRACTS §2.3 también sigue describiendo T-03b como futura. Contradicción registrada en PROJECT_SCOPE,
+sin reconstruir ni declarar ausentes esas funciones. `npm run check` todavía no existe (T-04), y la falla histórica
+de T-00 no se corrigió ni se volvió a ejecutar en esta revisión. El guion de navegador requiere horario 08–20 UY;
+no se ejecutó a las 06 h ni se alteró el reloj para aprobarlo. Nada de esta rama está publicado.
+
+**Siguiente para el otro agente:** Claude Code: T-14/T-33, manifiesto instalable “Armá Partido Club”; T-23/T-24,
+guion en dos navegadores dos veces de día; T-11/T-27, push al iPhone con Ber y autorización para configuración.
+Codex: revisión de cambios del agente/clock/fill y T-00/T-12/T-26 según prioridad. Mantener restricciones de no
+deploy, no main, no merge PR #3 y no tocar WhatsApp ni las demos existentes.
+
+---
+
 ## 2026-12-03 05:00 (UY) · Claude Code · rama `demo/integracion` · sin PR (commits directos a la integración)
 
 Codex llegó al límite; Claude Code tomó sus tareas P0/P1 de la demo (pedido de Ber del 03/12). Resumen del estado en

@@ -7,6 +7,7 @@ estado acá en su propio PR y anota en HANDOFF.md. Una tarea = una rama = un PR 
 
 | Id | Tarea | Dueño | Prio | Depende de | Estado |
 |---|---|---|---|---|---|
+| T-38 | Separar el desarrollo odontológico de Armá Partido, conservarlo con historial y handoff propios, verificar integración actual y registrar la vuelta a la demo del club (`PROJECT_SCOPE.md`) | CX | P0 | — | en curso (`codex/T-38-separacion-proyectos`); separación y verificación realizadas, pendiente PR |
 | T-00 | Arreglar `scripts/test-caja.ts` (busca `demo_rec_7`, el anulado es `demo_rec_9`; mejor buscar por `status`) | CX | P1 | — | pendiente |
 | T-01 | Crear `demo/integracion` desde d9thop y unir `4a3ata` (mails, funciones ya publicadas) y `a0m9wx` (contraste); resolver conflictos | CC | P0 | — | **hecho 03/12** (lint, tsc, build OK; 118/118) |
 | T-02 | Funciones de demo y `huecoSimular` solo con `DEMO_ENV=1` + `club.isDemo`; actuar por ficticios solo staff/plataforma en clubes demo | CX | P0 | T-05 | **hecho 03/12** (Claude Code; `requireDemoClub` + `DEMO_ENV`, AG11) |
