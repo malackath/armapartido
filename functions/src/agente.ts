@@ -203,13 +203,14 @@ export async function runAgent(clubId: string, nowDate = new Date(), trigger: Ag
         const id = `dec_${r.searchId}`;
         const actions: AgentAction[] = [
           { at, what: 'search_opened', actor: { kind: 'agent' }, detail: `${rangoCategorias(window.min, window.max)} · ${pick.count} candidatos` },
-          { at, what: 'wave_sent', actor: { kind: 'agent' }, detail: `Tanda 1: ${s.invitedUids.length} avisos` },
+          ...(s.invitedUids.length ? [{ at, what: 'wave_sent' as const, actor: { kind: 'agent' as const }, detail: `Tanda 1: ${s.invitedUids.length} avisos` }] : []),
         ];
         const d: AgentDecision = { ...base, id, searchId: r.searchId, chosenUids: s.invitedUids, actions, explanation: '' };
         d.explanation = explicarDecision(d, today);
         await cRef.collection('agentDecisions').doc(id).set({ ...d, createdAt: now(), updatedAt: now() });
         await feed(clubId, { id: `${id}_0`, at, actor: 'agent', text: `${court.name} ${formatMinutes(slot.startMinute)} libre → busca ${rangoCategorias(window.min, window.max)} (${pick.count} candidatos)`, decisionId: id });
-        await feed(clubId, { id: `${id}_1`, at, actor: 'agent', text: `Avisó a ${s.invitedUids.length} (1ra tanda)`, decisionId: id });
+        if (s.invitedUids.length) await feed(clubId, { id: `${id}_1`, at, actor: 'agent', text: `Avisó a ${s.invitedUids.length} (1ra tanda): los de categoría más cercana y más días sin jugar`, decisionId: id });
+        else await feed(clubId, { id: `${id}_1`, at, actor: 'agent', text: 'Sin avisos por ahora: de 23 a 8 la app no manda avisos (la 1ra tanda sale a las 8)', decisionId: id });
         report.opened.push(r.searchId);
         searches.push({ auto: true, kind: 'free_slot', status: 'searching', courtId: court.id, startMinute: slot.startMinute, endMinute: slot.endMinute } as FillSearch);
       } catch {
@@ -249,7 +250,7 @@ async function registerReplacementSearches(clubId: string, today: string) {
         const m = members.get(u);
         return { uid: u, name: m?.displayName ?? 'Jugador', category: m?.category ?? 0, score: s.invitedUids.length - i, virtual: isVirtual(u), parts: {} };
       }),
-      candidateCount: s.invitedUids.length, minCandidates: 1, chosenUids: s.invitedUids.slice(),
+      candidateCount: s.invitedUids.length, minCandidates: 1, seatsNeeded: s.seatsNeeded, chosenUids: s.invitedUids.slice(),
       actions: [
         { at: opened, what: 'search_opened', actor: { kind: 'system' }, detail: s.lateDropUid ? 'Se bajó un jugador' : 'Falta uno' },
         ...(s.invitedUids.length ? [{ at: opened, what: 'wave_sent' as const, actor: { kind: 'agent' as const }, detail: `Tanda 1: ${s.invitedUids.length} avisos` }] : []),
@@ -277,15 +278,14 @@ export async function syncAgentDecisions(clubId: string, nowDate = new Date()): 
     const invites = (await cRef.collection('fillInvites').where('searchId', '==', d.searchId).get()).docs.map((x) => ({ ...(x.data() as FillInvite), _at: (x.get('answeredAt') as string | undefined) ?? tsToISO(x.get('updatedAt'), (x.get('sentAt') as string) || '') }));
     const uids = [...new Set(invites.map((i) => i.uid))];
     const names = new Map(uids.length ? (await db.getAll(...uids.map((u) => cRef.collection('memberships').doc(u)))).map((m) => [m.id, (m.get('displayName') as string) || 'Jugador'] as [string, string]) : []);
-    const actions: AgentAction[] = d.actions.filter((a) => a.what === 'search_opened' || (a.what === 'wave_sent' && a.detail?.startsWith('Tanda 1')));
+    const actions: AgentAction[] = d.actions.filter((a) => a.what === 'search_opened');
     const waves = new Map<number, { at: string; n: number }>();
     for (const i of invites) {
-      if (i.wave > 1) {
-        const w = waves.get(i.wave) ?? { at: i.sentAt, n: 0 };
-        w.n++;
-        waves.set(i.wave, w);
-      }
+      const w = waves.get(i.wave) ?? { at: i.sentAt, n: 0 };
+      w.n++;
+      waves.set(i.wave, w);
     }
+    const chosen = d.chosenUids.length ? d.chosenUids : invites.filter((i) => i.wave === 1).map((i) => i.uid);
     for (const [w, info] of [...waves.entries()].sort((a, b) => a[0] - b[0])) actions.push({ at: info.at, what: 'wave_sent', actor: { kind: 'agent' }, detail: `Tanda ${w}: ${info.n} avisos` });
     const answered = invites.filter((i) => i.status === 'won' || i.status === 'declined').map((i) => ({ ...i, at: i._at })).sort((a, b) => a.at.localeCompare(b.at));
     for (const i of answered) {
@@ -316,9 +316,11 @@ export async function syncAgentDecisions(clubId: string, nowDate = new Date()): 
       outcome = s.endReason === 'taken' ? 'taken' : 'unfilled';
       actions.push({ at: nowDate.toISOString(), what: 'closed', actor: { kind: 'system' }, detail: outcome === 'taken' ? 'Reservaron la cancha' : 'Sin completar' });
     }
+    // Todo en orden de hora: lo nuevo siempre queda al final (así el registro En vivo no repite líneas).
+    actions.sort((a, b) => a.at.localeCompare(b.at));
     const sameActions = actions.length === d.actions.length;
     if (outcome === 'pending' && sameActions) continue;
-    const next: AgentDecision = { ...d, ...extra, actions, outcome };
+    const next: AgentDecision = { ...d, ...extra, chosenUids: chosen, actions, outcome };
     next.explanation = explicarDecision(next, today);
     await dd.ref.set({ ...next, updatedAt: now() });
     changed++;

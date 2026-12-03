@@ -957,7 +957,7 @@ export async function markBookingNoShow(params: {
 // Estas funciones mantienen la firma que usaba la pantalla; los datos de club que
 // reciben ya no hacen falta porque el servidor lee lo suyo de Firestore.
 // -----------------------------------------------------------------------------
-const callArmado = async <T,>(name: string, data: Record<string, unknown>, path: string): Promise<T> => {
+export const callArmado = async <T,>(name: string, data: Record<string, unknown>, path: string): Promise<T> => {
   try {
     const res = await httpsCallable<Record<string, unknown>, T>(functions, name)(data);
     return res.data;

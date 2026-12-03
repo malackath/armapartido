@@ -109,11 +109,12 @@ export function explicarDecision(d: AgentDecision, today: string): string {
     if (d.bookingId) partes.push(`Cancha reservada sin choques${d.lockId ? ` (candado ${d.lockId})` : ''}.`);
     if (d.recoveredAmount) partes.push(`Recuperado: ${pesos(d.recoveredAmount)}.`);
   } else if (d.outcome === 'pending') {
-    partes.push(`Van ${sumados.length} de 4${rechazos ? `, ${rechazos} dijo${rechazos === 1 ? '' : 'eron'} que no` : ''}. Sigo esperando respuestas.`);
+    if (!d.chosenUids.length) partes.push('Todavía no avisé a nadie: de 23 a 8 la app no manda avisos, la primera tanda sale a las 8.');
+    else partes.push(`Van ${sumados.length} de ${d.seatsNeeded ?? 4}${rechazos ? `, ${rechazos} dijo${rechazos === 1 ? '' : 'eron'} que no` : ''}. Sigo esperando respuestas.`);
   } else if (d.outcome === 'taken') {
     partes.push('Alguien reservó la cancha antes de que se juntaran los 4: apagué la búsqueda y avisé a los que se habían sumado.');
   } else if (d.outcome === 'unfilled') {
-    partes.push(`Cerré la búsqueda sin llenarla: se sumaron ${sumados.length} de 4.`);
+    partes.push(`Cerré la búsqueda sin llenarla: se sumaron ${sumados.length} de ${d.seatsNeeded ?? 4}.`);
   }
   return partes.join(' ');
 }

@@ -45,6 +45,8 @@ export interface AgentDecision {
   candidates: AgentCandidate[];
   /** Cuántos había en total en la ventana elegida (puede ser más que los guardados). */
   candidateCount: number;
+  /** Lugares a llenar (4 en un turno libre, 1 si se bajó uno). Sin dato = 4. */
+  seatsNeeded?: number;
   /** Mínimo de candidatos que pide el club para abrir. */
   minCandidates: number;
   /** A quién se avisó en la primera tanda. */

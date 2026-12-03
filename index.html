@@ -41,8 +41,10 @@
         try {
           var q = new URLSearchParams(location.search).get('club') || '';
           var m = location.hostname.toLowerCase().match(/^([a-z0-9-]{2,40})\.armapartido\.com$/);
-          var reserved = { www: 1, demo: 1, app: 1, admin: 1, api: 1, mail: 1 };
+          var reserved = { www: 1, demo: 1, app: 1, admin: 1, api: 1, mail: 1, club: 1 };
+          var aliases = { clubdemo: 'rambla' };
           var slug = (/^[a-z0-9-]{2,40}$/.test(q) ? q : m && !reserved[m[1]] ? m[1] : '').replace(/-/g, '');
+          if (aliases[slug]) slug = aliases[slug];
           if (!slug) { try { slug = localStorage.getItem('ap-club') || ''; } catch (e) {} }
           if (!slug) return;
           var base = '/clubes/' + slug;

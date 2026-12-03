@@ -57,6 +57,8 @@ import { MatchmakingView, type MatchInvitePreset } from './components/Matchmakin
 import { NotificationsPanel } from './components/NotificationsPanel';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PlatformOwnerView } from './components/PlatformOwnerView';
+import { CentroDeControl } from './components/demo/CentroDeControl';
+import { demoCargarEscenario } from './services/demoService';
 import { PlayerBookingView, type BookingPreset } from './components/PlayerBookingView';
 import { ProfileView } from './components/ProfileView';
 import { StaffCounterView } from './components/StaffCounterView';
@@ -82,6 +84,7 @@ const VALID_TABS: ActiveTab[] = [
   'cantina',
   'admin',
   'platform',
+  'control',
   'notifications',
   'profile',
 ];
@@ -130,7 +133,7 @@ export default function App() {
   // La vista de gestión se deriva de la sección abierta: no hay selector de rol a la vista.
   useEffect(() => {
     setPerspectiveRole(
-      activeTab === 'staff' || activeTab === 'cantina' ? 'staff' : activeTab === 'admin' ? 'admin' : activeTab === 'platform' ? 'platform_owner' : 'player'
+      activeTab === 'staff' || activeTab === 'cantina' ? 'staff' : activeTab === 'admin' || activeTab === 'control' ? 'admin' : activeTab === 'platform' ? 'platform_owner' : 'player'
     );
   }, [activeTab]);
 
@@ -202,6 +205,8 @@ export default function App() {
     return () => unsub();
   }, []);
 
+  const appClubSlug = useMemo(() => currentClubSlug(), []);
+
   // Subscribe to active clubs once authenticated
   useEffect(() => {
     if (!authUser || !userProfile) return;
@@ -210,13 +215,16 @@ export default function App() {
       setClubs(nextClubs);
       setActiveClubId((prev) => {
         if (prev && nextClubs.some((c) => c.id === prev)) return prev;
+        // La app de un club (<club>.armapartido.com o ?club=) abre ese club aunque el jugador sea de otro.
+        const fromUrl = appClubSlug && nextClubs.find((c) => clubAppKey(c) === appClubSlug);
+        if (fromUrl) return fromUrl.id;
         // Con varios clubes, se abre uno del jugador (no el primero por orden alfabético).
         const mine = nextClubs.find((c) => userProfile.activeClubIds?.includes(c.id));
         return (mine ?? nextClubs[0])?.id || '';
       });
     });
     return () => unsub();
-  }, [authUser, userProfile]);
+  }, [authUser, userProfile, appClubSlug]);
 
   // Subscribe to personal match results for player performance analytics
   useEffect(() => {
@@ -281,8 +289,7 @@ export default function App() {
     };
   }, [authUser, userProfile]);
 
-  // App del club (parte 2.2): en <club>.armapartido.com (o ?club=) se abre directo en ese club.
-  const appClubSlug = useMemo(() => currentClubSlug(), []);
+  // App del club (parte 2.2): en <club>.armapartido.com (o ?club=) se abre directo en ese club (appClubSlug, arriba).
   const activeClub = useMemo(
     () => clubs.find((c) => c.id === activeClubId) || (appClubSlug && clubs.find((c) => clubAppKey(c) === appClubSlug)) || clubs[0] || null,
     [clubs, activeClubId, appClubSlug]
@@ -446,6 +453,9 @@ export default function App() {
     [canAccessAdmin, currentMembership]
   );
 
+  // Centro de control de la demo comercial: solo en un club de demo, para el dueño o la plataforma.
+  const canAccessControl = DEMO_MODE && !!activeClub?.isDemo && canAccessAdmin;
+
   // Cantina (clubes grandes): la persona de cantina y el dueño, que puede ver lo que ve ella.
   const canAccessCantina = canAccessAdmin || currentMembership?.role === 'cantina';
 
@@ -564,6 +574,15 @@ export default function App() {
             ? async () => {
                 if (!window.confirm('¿Reiniciar la demo? Se borra todo lo que se cargó y vuelve el club de ejemplo.')) return;
                 showToast('Reiniciando la demo…');
+                if (activeClub?.isDemo) {
+                  try {
+                    await demoCargarEscenario(activeClub.id, 'base');
+                    showToast('Demo reiniciada.');
+                  } catch (err) {
+                    showToast(err instanceof Error ? err.message : 'No se pudo reiniciar la demo.');
+                  }
+                  return;
+                }
                 try {
                   const uids = await readDemoUids(db);
                   if (!uids) throw new Error('No encuentro las cuentas de la demo.');
@@ -578,6 +597,7 @@ export default function App() {
         canAccessStaff={canAccessStaff}
         canAccessCantina={canAccessCantina}
         canAccessAdmin={canAccessAdmin}
+        canAccessControl={canAccessControl}
         canAccessPlatform={isPlatformOwner}
         unreadNotifications={unreadCount}
         userProfile={userProfile}
@@ -750,6 +770,10 @@ export default function App() {
                 userProfile={userProfile}
                 onToast={showToast}
               />
+            )}
+
+            {activeTab === 'control' && canAccessControl && (
+              <CentroDeControl club={activeClub} courts={courts} bookings={bookings} onToast={showToast} />
             )}
 
             {activeTab === 'platform' && isPlatformOwner && (

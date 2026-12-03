@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Coffee, LayoutGrid, LogOut, RotateCcw, Shield, Store, UserCircle2, Users } from 'lucide-react';
+import { Coffee, Gauge, LayoutGrid, LogOut, RotateCcw, Shield, Store, UserCircle2, Users } from 'lucide-react';
 import type { Club, PerspectiveRole, UserProfile } from '../types/padel';
 import { formatCategory } from '../lib/padelUtils';
 import { InstallGuideModal, PWAInstallButton } from './PWAInstallButton';
@@ -17,6 +17,7 @@ export type ActiveTab =
   | 'cantina'
   | 'admin'
   | 'platform'
+  | 'control'
   | 'notifications'
   | 'profile';
 
@@ -31,6 +32,8 @@ interface TopBarProps {
   canAccessCantina?: boolean;
   canAccessAdmin: boolean;
   canAccessPlatform: boolean;
+  /** Centro de control de la demo (club de demo, dueño o plataforma). */
+  canAccessControl?: boolean;
   unreadNotifications: number;
   userProfile: UserProfile;
   onLogout: () => void;
@@ -66,6 +69,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   canAccessCantina,
   canAccessAdmin,
   canAccessPlatform,
+  canAccessControl,
   unreadNotifications,
   userProfile,
   onLogout,
@@ -105,6 +109,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   if (canAccessCantina) managementItems.push({ id: 'cantina', label: 'Cantina', icon: <Coffee className="h-4 w-4" /> });
   if (canAccessAdmin) managementItems.push({ id: 'admin', label: 'Admin del club', icon: <Shield className="h-4 w-4" /> });
   if (canAccessPlatform) managementItems.push({ id: 'platform', label: 'Plataforma', icon: <LayoutGrid className="h-4 w-4" /> });
+  if (canAccessControl) managementItems.push({ id: 'control', label: 'Centro de control', icon: <Gauge className="h-4 w-4" /> });
 
   const marca = useMarca();
   return (

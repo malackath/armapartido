@@ -225,7 +225,8 @@ export function buildRamblaWorld(p: { humans: RamblaHumans; scenario: DemoScenar
       date,
       startMinute: start,
       endMinute: start + SLOT,
-      type: r() < 0.35 ? 'matched' : 'direct',
+      // Lo cargado por el escenario es reserva común: "partidos generados" cuenta solo lo que arma la app.
+      type: 'direct',
       status: 'confirmed',
       createdByUid: uids[0] ?? humans.mostrador,
       playerUids: uids,

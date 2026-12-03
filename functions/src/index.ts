@@ -872,3 +872,14 @@ export const demoForzarRespuesta = onCall(async (req) => {
   await updateLiveKpis(clubId);
   return r;
 });
+
+/** "Aviso de prueba al iPhone": un aviso real (bandeja + push) a la cuenta "Vos" de la demo. */
+export const demoAvisoPrueba = onCall(async (req) => {
+  const clubId = str(req.data?.clubId);
+  await requireDemoClub(clubId);
+  await requireClubAdminOrPlatform(req, clubId);
+  const you = ((await db.doc(`clubs/${clubId}/demo/config`).get()).get('youUid') as string) || '';
+  if (!you) throw new HttpsError('failed-precondition', 'Falta cargar el escenario.');
+  await notify({ clubId, recipientUid: you, eventType: 'fill_update', title: 'Aviso de prueba · Club Rambla Pádel', body: 'Si ves esto en el iPhone, los avisos funcionan. Tocalo para abrir la app.', tab: 'home' });
+  return { sent: true };
+});
