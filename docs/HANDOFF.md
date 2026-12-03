@@ -13,7 +13,58 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
-## 2026-12-03 06:45 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR a `demo/integracion` (sin unir)
+## 2026-12-03 07:15 (UY) · Claude Code · rama `claude/T-14-instalaciones` · PR #8 a `demo/integracion` (sin unir)
+
+Pedido de Ber del 03/12 06:46 y 07:11 (plan de 3 horas, sin publicar ni fusionar). Reemplaza al PR #7 (cerrado sin unir).
+
+**Hecho:**
+- PR limpio: rama `claude/T-14-instalaciones` desde `origin/demo/integracion` (8718892) con solo el commit de T-14/T-33
+  (`95b643c`, cherry-pick `881192c`), más `6bc74e7` (membresía) y `62d4c74` (revisión de datos). No usa el PR #3.
+- Membresía propia (`App.tsx`): el estado guarda `clubId` y `uid`, se borra al cambiar cualquiera de los dos y solo
+  cuenta si coinciden; la lista de membresías solo cuenta si coincide club y cuenta. Mostrador, Admin, Control,
+  Cantina, Plataforma y la barra "Estás en la gestión del club" no se muestran hasta confirmar el rol de esta cuenta
+  en este club; sin rol vuelve a Inicio. Antes, un jugador con `?tab=staff` veía esa barra unos 150 ms (sin datos).
+  Los permisos reales siguen en reglas y servidor (sin cambios).
+- `scripts/verify-instalaciones.cjs` suma íconos (192, 512, maskable, apple-touch: existen, son PNG y tienen la medida),
+  cambio de sesión dueña o encargado → cerrar sesión → jugador mirando la pantalla cada 150 ms, y jugador con cada
+  `?tab=` de gestión.
+- `scripts/check-demo-datos.mjs`: reservas que se pisan (por cancha y por jugador) e indicadores de Rambla en el emulador.
+
+**Pruebas (en la nube de Claude, emuladores `demo-armapartido`, escenario base de Rambla):**
+- `node scripts/verify-instalaciones.cjs http://127.0.0.1:5173 <carpeta>` → **23 OK, 0 fallas**, dos corridas seguidas.
+  Salida completa y capturas 390/1440 px: project files `informes/instalaciones-2026-12-03/`. **No prueba instalación
+  ni push en un iPhone real**: el "iPhone" es una ventana de 390 px con agente de Safari y los dominios se simulan.
+- `npm run lint` → 0 · `cd functions && npx tsc --noEmit` → 0 · `npm run build` (funciones) → 0 · `npx vite build` → 0 ·
+  `npx tsx scripts/test-demo-agente.ts` → 41 OK, 0 fallas · `npx tsx scripts/test-conversacion.ts` → 12/12 ·
+  `git diff --check origin/demo/integracion...HEAD` → sin errores.
+- `npx tsx scripts/test-caja.ts` → **falla** en "el anulado no cuenta" (`test-caja.ts:140`): es T-00 (busca `demo_rec_7`),
+  igual que antes de este trabajo; no se tocó.
+- `node ../../scripts/check-demo-datos.mjs` (desde `functions/test`) → 807 reservas vivas, 0 canchas con reservas que se
+  pisan, 0 jugadores en dos reservas que se pisan.
+
+**Publicación parcial de esta mañana (solo evidencia disponible, sin consultar nada externo nuevo):**
+- Autorización: Ber escribió en el hilo del trabajo, 03/12 06:13 UY: "OK, publicá la demo de Club Rambla Pádel en
+  rambla.armapartido.com y club-demo.armapartido.com y corré la prueba de los 10 escenarios".
+- Ejecución: Claude Code la arrancó en la Mac de Ber con Remote Control hacia las 06:15 y la frenó hacia las 06:22,
+  cuando llegó el pedido de Ber "Continuá … sin publicar nada".
+- Qué quedó publicado (revisión en solo lectura de la Mac a las 06:25): en Firebase `armapartido-demo` se CREARON
+  `agenteRevisar`, `demoAvisoPrueba`, `demoCancelar`, `demoConfigGuardar`, `demoEjecutar`, `demoEscenarioCargar`,
+  `demoForzarRespuesta`, `demoLatido` y `demoWhatsapp`, y se ACTUALIZARON las existentes (armadoBuscar, armadoReloj,
+  etc.) a `demo/integracion` 8718892, con `DEMO_ENV=1` en `demo-build/functions/.env` (modificado 06:16).
+  `whatsappCodigo` aparece publicada. Hubo intentos fallidos antes ("No function matches given --only filters" y un 403
+  de Compute Engine API). `waEntrada` no (no se exporta sin `WHATSAPP=1`).
+- Qué NO se publicó: Pages (rambla y demo siguen con `assets/index-C2QVrjGR.js`, último deploy hace una semana, 45ac840),
+  reglas e índices de Firestore (no hay evidencia de que se subieran), el club Rambla (no se cargó el escenario),
+  WhatsApp real, VAPID.
+- Decisión de Ber (06:28): dejar esas funciones como están. `demo-build` en la Mac quedó en `demo/integracion`.
+
+**Pendiente:** OK de Ber a los íconos; publicar con orden escrita (T-25); probar instalar en iPhone y Mac reales;
+T-00 (test-caja, Codex); desde las 08:00 el ensayo local de `verify-demo-ia.cjs` dos veces (resultado en la próxima
+entrada).
+
+---
+
+## 2026-12-03 06:45 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR #7 (cerrado sin unir, reemplazado por #8)
 
 T-14/T-33: dos instalaciones separadas sobre el mismo motor y los mismos datos (pedido de Ber del 03/12, "sin publicar nada").
 
