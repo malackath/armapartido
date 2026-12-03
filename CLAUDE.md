@@ -13,6 +13,11 @@ Cada club tiene su app marca blanca sobre una sola plataforma multi-club. Jugado
 - Antes de construir una pantalla nueva o cambiar un diseño: vista previa para Ber.
 - Estado verificado al 03/12: lint, tsc de funciones y build OK; `cd functions && npm test` 118/118; `scripts/test-caja.ts` falla 1 por id viejo (T-00). En la nube hace falta `functions/.env.local` con `SIN_DISPARADORES=1`.
 
+## Demo comercial con agente IA (03/12, rama demo/integracion, sin publicar)
+- Estado: docs/DEVELOPMENT_STATUS.md · pendientes: docs/TODO.md · cómo presentarla: docs/DEMO_GUIDE.md.
+- Club Rambla Pádel (`rambla_padel`), agente (`functions/src/agente.ts`), virtuales y escenarios (`functions/src/demo.ts`, `src/demo/escenarios/`), centro de control y Decisiones de la IA (`src/components/demo/`), WhatsApp del lado de Armá Partido (`functions/src/whatsapp.ts`, `conversacion/reglas.ts`; el Worker no se tocó).
+- Pruebas: `functions/test/agente.emulator.mjs`, `whatsapp.emulator.mjs` (en `npm test`), `scripts/test-demo-agente.ts`, `scripts/test-conversacion.ts`, `scripts/verify-demo-ia.cjs` (de 8 a 20 h UY).
+
 ## Origen
 - Prototipo generado en Google AI Studio (React 19 + Vite + Tailwind 4 + Firebase Auth/Firestore + Express `server.ts` para FCM).
 - Diseño: Stitch. `design/DESIGN.md` (tokens), `design/mobile/` (5 pantallas jugador), `design/torneo/` (cuadro).

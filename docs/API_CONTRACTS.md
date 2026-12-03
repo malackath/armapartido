@@ -46,11 +46,14 @@ Tipos en un archivo nuevo `src/types/demo.ts` (dueño: Codex) + campos opcionale
 interface AgentDecision {
   id: string; clubId: string;
   kind: 'free_slot' | 'fill_seat' | 'match_built' | 'skipped';
-  trigger: 'clock' | 'manual' | 'booking_cancelled' | 'player_dropped' | 'scenario';
+  trigger: 'clock' | 'manual' | 'booking_cancelled' | 'player_dropped' | 'scenario' | 'player_request';
+  requestedBy?: { uid: string; name: string; channel: 'whatsapp' | 'app' };   // trigger player_request
   slot: { courtId: string; courtName: string; date: string; startMinute: number; endMinute: number };
   window?: { minCategory: number; maxCategory: number; modality: Modality };
   candidates: { uid: string; name: string; category: number; score: number; virtual: boolean;
-                parts: Record<string, number>; excludedBecause?: 'avoid' | 'busy' | 'cap' | 'category' | 'gender' | 'quiet' | 'blocked' }[]; // máx. 40
+                parts: Record<string, number>; excludedBecause?: 'avoid' | 'busy' | 'cap' | 'category' | 'gender' | 'quiet' | 'blocked' | 'availability' }[]; // máx. 40
+  candidateCount: number; minCandidates: number; seatsNeeded?: number;   // seatsNeeded: 4 turno libre, 1 reemplazo (sin dato = 4)
+  skipReason?: 'few_players' | 'limit' | 'too_late'; filledUids?: string[]; filledNames?: string[];
   chosenUids: string[];               // a quién se avisó en la 1ra tanda
   actions: { at: string; what: 'search_opened' | 'wave_sent' | 'seat_won' | 'declined' | 'booking_confirmed' | 'closed';
              actor: { kind: 'agent' | 'human' | 'virtual' | 'system'; uid?: string }; detail?: string }[];
@@ -89,20 +92,23 @@ en T-03; la conexión de los tres servicios del cliente queda en T-03b.
 
 ### 2.4 Configuración del agente — `Club.agent?: AgentConfig`
 ```ts
-interface AgentConfig { enabled: boolean; bands: AutoFillBand[]; maxPerRun: number; minCandidates: number; minLeadMinutes: number; }
+interface AgentConfig { enabled: boolean; bands: AutoFillBand[]; maxPerRun: number; minCandidates: number; minLeadMinutes: number; horizonDays?: 1 | 2; }
 ```
-Sin dato = apagado (producción no cambia). Callable `agenteConfigurar` (admin).
+Sin dato = apagado (producción no cambia). `agenteConfigurar` NO se construyó (03/12): la configuración la carga el
+escenario; la pantalla de configuración queda en TODO.
 
 ### 2.5 Callables de demo (todas exigen `DEMO_ENV=1` en las funciones **y** `club.isDemo === true` **y** rol plataforma o dueño)
 | Callable | Entrada | Efecto |
 |---|---|---|
 | `demoEscenarioCargar` | clubId, escenario (`base`\|`hora_pico`\|`cancelacion`\|`lluvia`), seed? | borra y recarga el club de demo desde el servidor (Admin SDK) |
-| `demoConfigGuardar` | clubId, timeScale (1\|10\|60), virtual {acceptRate, noAnswerRate, delaySeconds[min,max], seed} | guarda `demo/config` |
-| `demoEjecutar` | clubId, que: `reloj`\|`agente`\|`armado`\|`turnosLibres` | corre esa automatización ya, para ese club |
+| `demoConfigGuardar` | clubId, virtual {acceptRate, noAnswerRate, delaySeconds[min,max], seed, leaveSeatForYouSeconds?} | guarda `demo/config` (timeScale NO implementado: T-12) |
+| `demoEjecutar` | clubId, que: `reloj`\|`agente`\|`armado`\|`virtuales` | corre esa automatización ya, para ese club |
 | `demoCancelar` | clubId, bookingId? (si falta, elige una) , uid? | un jugador (virtual) se baja por `dropFromMatch` real, o se cancela la reserva |
 | `demoLatido` | clubId | procesa las respuestas virtuales vencidas; devuelve cuántas |
 | `demoForzarRespuesta` | clubId, inviteId \| matchId+uid, decision | el virtual dado responde ya (para el guion) |
 | `agenteRevisar` | clubId | corre el agente (también fuera de demo, rol admin) |
+| `demoAvisoPrueba` | clubId | aviso real (bandeja + push) a la cuenta "Vos" |
+| `demoWhatsapp` | clubId, texto?, botonId? | probador de WhatsApp (ver §2.8) |
 
 ### 2.6 Indicadores — `clubs/{club}/kpis/live` (solo servidor; lectura staff/admin)
 ```ts
@@ -116,6 +122,7 @@ interface LiveKpis {
   fillRatePct: number;                        // búsquedas llenas / búsquedas cerradas
   medianSecondsToFill: number;
   agentDecisionsToday: number;
+  recoveredAmountPendingToday: number;       // recuperado de hoy que todavía no cuenta (status 'pending')
   updatedAt;
 }
 ```
@@ -128,14 +135,45 @@ reserva: error `failed-precondition` "Ya tenés un partido a esa hora". Vale par
 con cuenta), agente y WhatsApp. Implementado en T-03 para reservas vivas y partidos propuestos pendientes; pruebas
 RC5–RC6 agregadas a `functions/test/reservas.emulator.mjs`.
 
-### 2.8 Canal WhatsApp (propuesto, requiere OK de Ber): ver docs/WHATSAPP.md §3–§4
-`waEntrada` (onRequest, firmado HMAC), `/wa/enviar` en el Worker, colecciones `waLinks`, `waLinkCodes`,
-`waEntradas`, `users/{uid}/private/whatsapp`. Canal nuevo `whatsapp` en la matriz de `notify.ts` (apagado salvo
-jugador vinculado).
+### 2.8 Canal WhatsApp (IMPLEMENTADO 03/12 del lado de Armá Partido, `functions/src/whatsapp.ts`; el Worker sigue sin cambios)
+- `POST waEntrada` (onRequest; se publica solo con `WHATSAPP=1` en `functions/.env` y el secreto `WA_PUENTE_SECRET`).
+  Cabecera `X-AP-Firma: sha256=<HMAC-SHA256 del cuerpo crudo>`; sin firma válida → 401. Cuerpo
+  `{ waId, numeroId?, tipo: 'text'|'interactive', texto?, botonId?, mensajeId, fecha? }`. Respuesta
+  `{ enviar: WaMensaje[] }` con `WaMensaje = { tipo: 'text'|'botones'|'lista', texto, botones?: {id,titulo}[], boton? }`
+  (botones ≤ 3 con título ≤ 20; lista ≤ 10 filas con título ≤ 24, límites de Meta).
+- Ids de botón (los devuelve el Worker tal cual en `botonId`): `menu`, `menu:jugar`, `menu:partidos`, `menu:bajar`,
+  `sumo:<searchId>`, `nopuedo:<searchId>`, `jugar:<AAAA-MM-DD>:<desde>-<hasta>` (minutos), `bajar:<matchId>`,
+  `bajarok:<matchId>`. Un id que no cumple el formato se ignora.
+- Salida: `notify()` manda por WhatsApp `fill_invite` (con botones Me sumo / No puedo), `fill_update`,
+  `match_confirmed`, `match_proposed`, `booking_cancelled`, `match_expired`, solo a jugadores vinculados con el canal
+  prendido, nunca a virtuales y solo dentro de 24 h desde su último mensaje. `POST <WA_PUENTE_URL>/wa/enviar`
+  con la misma firma y cuerpo `{ waId, mensajes }`. Sin `WA_PUENTE_URL`/`WA_PUENTE_SECRET` no se manda nada y queda
+  `waSalidas` con `status: 'sin_puente'` (también `fuera_de_ventana`, `enviado`, `error`). El aviso de la bandeja
+  guarda `whatsapp: <status>`.
+- Callables: `whatsappCodigo({ clubId }) → { codigo, link, expiresAt, numero }` (socio del club),
+  `whatsappAjustes({ accion: 'prender'|'apagar'|'desvincular' })`, `demoWhatsapp({ clubId, texto?, botonId? })`
+  (probador del centro de control; solo demo, dueño o plataforma; vincula "Vos" a un número de prueba que nunca recibe).
+- Colecciones (solo servidor): `waLinks/{waId} { uid, clubId, linkedAt, lastInboundAt }`,
+  `waLinkCodes/{codigo} { uid, clubId, expiresAt }` (10 min, uno vivo por jugador),
+  `waEntradas/{mensajeId}` (idempotencia: mismo mensajeId = misma respuesta sin volver a ejecutar),
+  `waSalidas/{auto}` (registro de salida, con los últimos 4 dígitos, nunca el número completo).
+  `users/{uid}/whatsapp/estado { waId, ultimos4, enabled, clubId, linkedAt, simulado? }`: lo lee el dueño, lo
+  escribe el servidor (cambio respecto de la propuesta: no va en `private/` porque esas reglas validan otros campos).
+- `FillInvite.channel?: 'app' | 'whatsapp'` y `AgentAction.detail = 'por WhatsApp'` en `seat_won`/`declined`.
+
+### 2.8b Pedido de partido de un jugador — `pedirPartido()` en `functions/src/agente.ts`
+`pedirPartido({ clubId, uid, date, fromMinute, toMinute, channel, nowDate? })` →
+`{ status: 'joined', searchId, courtName, date, startMinute, seatsFilled, seatsNeeded, opened, invited, quiet }` o
+`{ status: 'busy' | 'no_slot' | 'few_players' | 'not_member', detail? }`. Primero suma al jugador a un turno libre que
+ya busca gente de su categoría en la franja; si no, abre uno (primera cancha libre con ≥ 3 compatibles, misma
+`openFreeSlot`, `auto` si faltan ≥ 2 h 15) con él adentro (invitación `wave: 0`, `countsForCap: false`, por
+`claimSeat`). Decisión `dec_<searchId>` con `trigger: 'player_request'` y `requestedBy { uid, name, channel }`.
+`franjasConLugar(clubId, franjas)` filtra las franjas que tienen cancha libre o un turno buscando gente.
 
 ### 2.9 Capa conversacional: ver AI_AGENT §8
-`interpretar(texto, contexto) → Intencion` (esquema cerrado) y `redactar(...)`. Variable `CONVERSACION_LLM`
-(`apagado` | `gemini` | `claude` | `openai`), `apagado` por defecto.
+Implementado solo el intérprete por reglas: `functions/src/conversacion/reglas.ts` (`interpretar({ texto, botonId },
+hoy, mañana) → Intencion`, `franjasParaElegir`). Sin llamadas de red. Los adaptadores de modelos (`CONVERSACION_LLM`)
+no se construyeron: quedan para cuando Ber decida un proveedor (gasto).
 
 ## 3. Contratos de UI (dueño Claude Code)
 - Pestaña nueva `control` (Centro de control de la demo): solo si `DEMO_MODE` y el club es demo y el rol es dueño/plataforma.

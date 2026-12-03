@@ -184,6 +184,34 @@ await step('WA11. Pedir otra vez la misma franja no lo pone en dos lugares; otro
   assert.equal(r.seatsFilled, 2);
 });
 
+await step('WA11b. Último lugar: "Me sumo" por WhatsApp y "Me sumo" en la app al mismo tiempo → entra uno solo y queda una sola reserva', async () => {
+  const dec = (await cRef.collection('agentDecisions').doc(`dec_${pedido.searchId}`).get()).data();
+  const s0 = (await cRef.collection('fillSearches').doc(pedido.searchId).get()).data();
+  const libres = dec.candidates.filter((c) => !c.excludedBecause && !s0.filledUids.includes(c.uid));
+  // Tercero entra por la app; quedan dos para el último lugar.
+  const tercero = await H.pedirPartido({ clubId: CLUB, uid: libres[0].uid, date: pedido.date, fromMinute: 18 * 60, toMinute: 20 * 60, channel: 'app', nowDate: plus(120) });
+  assert.equal(tercero.seatsFilled, 3, JSON.stringify(tercero));
+  const [porWa, porApp] = [libres[1].uid, libres[2].uid];
+  for (const u of [porWa, porApp]) {
+    await cRef.collection('fillInvites').doc(`${pedido.searchId}_${u}`).set({ id: `${pedido.searchId}_${u}`, clubId: CLUB, searchId: pedido.searchId, uid: u, wave: 9, date: s0.date, startMinute: s0.startMinute, endMinute: s0.endMinute, courtName: s0.courtName, pricePerPlayer: s0.pricePerPlayer, status: 'sent', countsForCap: false, sentAt: plus(125).toISOString() });
+  }
+  const WA2 = '59899000333';
+  const c = await H.crearCodigo(porWa, CLUB, plus(126));
+  await H.procesarEntrada({ waId: WA2, tipo: 'text', texto: `ARMA ${c.codigo}`, mensajeId: 'wamid.link2' }, plus(126));
+  const [rWa, rApp] = await Promise.all([
+    H.procesarEntrada({ waId: WA2, tipo: 'interactive', botonId: `sumo:${pedido.searchId}`, mensajeId: 'wamid.race' }, plus(130)),
+    H.claimSeat({ clubId: CLUB, searchId: pedido.searchId, uid: porApp, nowDate: plus(130) }),
+  ]);
+  const ganoWa = /Adentro/.test(rWa.enviar[0].texto);
+  assert.ok(ganoWa !== (rApp === 'won'), `ganaron los dos o ninguno: wa=${rWa.enviar[0].texto} app=${rApp}`);
+  const s = (await cRef.collection('fillSearches').doc(pedido.searchId).get()).data();
+  assert.equal(s.seatsFilled, 4);
+  assert.equal(s.status, 'filled');
+  const vivas = (await cRef.collection('bookings').where('date', '==', s.date).get()).docs.map((d) => d.data()).filter((b) => b.courtId === s.courtId && b.startMinute === s.startMinute && b.status !== 'cancelled');
+  assert.equal(vivas.length, 1, `reservas vivas: ${vivas.length}`);
+  await H.cambiarAjustes(porWa, 'desvincular');
+});
+
 await step('WA12. Avisos de salida: sin puente quedan "sin_puente" (no se simula el envío); fuera de 24 h, apagado y virtuales no salen', async () => {
   await H.notify({ clubId: CLUB, recipientUid: BER, eventType: 'fill_invite', title: 'Prueba', body: 'Prueba de canal', wa: H.botonesInvitacion('fs_x') });
   let sal = (await db.collection('waSalidas').get()).docs.map((d) => d.data());

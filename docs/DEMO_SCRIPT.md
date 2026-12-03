@@ -14,8 +14,8 @@ Duración: 12 minutos. Dos pantallas: la **MacBook** (app del club, la que mira 
 3. Hacer un ensayo completo con el escenario "base".
 
 ## 15 minutos antes
-1. Mac → Centro de control → Escenario **base** → **Reiniciar**. Esperar "Escenario listo".
-2. Velocidad **x10**. Virtuales: aceptan 65 %, no contestan 10 %, demora 10–60 s (valores por defecto).
+1. Mac → Centro de control → Escenario **base** → **Reiniciar**. Esperar en "En vivo" la línea "Escenario base cargado".
+2. Virtuales: aceptan 65 %, no contestan 10 %, demora 15–60 s (valores por defecto). La demo va en tiempo real (x10 no existe todavía, T-12).
 3. Revisar: Wi-Fi o datos en los dos equipos, sonido del iPhone encendido, modo No molestar apagado.
 4. Dejar en la Mac la pantalla **Mostrador** y en el iPhone la pantalla **Inicio**.
 

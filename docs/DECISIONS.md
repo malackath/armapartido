@@ -112,6 +112,19 @@ T-03 implementa `reservarConCandado()`/`reservarConCandadoEnTx()` y la liberaci�
 usan esa primitiva; no se acepta una escritura de reserva viva sin verificar `slotLocks`, reservas históricas y
 `busyUidsAt` dentro de la misma transacción. T-03b solo cambia el transporte del cliente y no duplica esta lógica.
 
+### T-D14 · 03/12/2026 · WhatsApp: intérprete por reglas, sin modelo de lenguaje
+La versión 1 entiende botones y frases cortas ("quiero jugar hoy a las 19", "me sumo", "mis partidos") con reglas:
+cero costo, cero latencia, nada sale de Firebase. Un modelo (Gemini/Claude/OpenAI) solo cambiaría cómo se llega a la
+`Intencion`, no lo que se ejecuta; queda para una decisión de gasto de Ber.
+
+### T-D15 · 03/12/2026 · Envío honesto: sin puente no se simula
+Si el puente con el Worker no está configurado, el aviso por WhatsApp no se manda ni se finge: queda en `waSalidas` con
+`sin_puente` y el centro de control usa un "Probador de WhatsApp" rotulado como tal (misma lógica, sin Meta).
+
+### T-D16 · 03/12/2026 · Franja del agente hasta las 21 en Rambla
+El agente de Rambla revisa de 8 a 21; el turno de las 21:30 queda para los pedidos de los jugadores. El escenario base
+deja la Cancha 2 a las 21:30 libre para que "quiero jugar hoy a la noche" abra un partido nuevo (escenario 1).
+
 ## Decisiones anteriores que siguen vigentes (resumen; detalle en CLAUDE.md y project files)
 - Categoría 1ra a 7ma, sin decimales en la UI; "cancha", nunca "pista"; sin afiliaciones FIP/AAP.
 - Reserva gratis y se paga en el club; Mercado Pago opcional por club (hoy simulado).
