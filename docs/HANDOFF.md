@@ -24,15 +24,15 @@ que deben dejar exactamente una reserva viva. No se tocaron componentes ni servi
 **Pruebas:** `npm run lint` → OK · `cd functions && npm run typecheck` → OK ·
 `cd functions && npm run build` → OK · `npx vite build` → OK (aviso conocido de chunk grande) · pruebas puras de
 planificador, simulador, resultados, pareja fija, parejas demo, sumarse y clientes → OK · `test-caja` → 7 OK y la
-falla conocida T-00 (`demo_rec_7`/`demo_rec_9`) · `cd functions && npm test` → **NO EJECUTÓ LOS CASOS**: Firebase
-se detuvo en `java -version` porque el entorno no tiene Java. RC1–RC6 no se declaran aprobadas.
+falla conocida T-00 (`demo_rec_7`/`demo_rec_9`) · `cd functions && npm test` con Java 21 y
+`SIN_DISPARADORES=1` → **OK: 118 pruebas existentes + RC1–RC6**, incluida la carrera de 50 intentos concurrentes.
 
 **Contratos que cambiaron:** [API_CONTRACTS §2.2, §2.3 y §2.7](API_CONTRACTS.md),
 [DATA_MODEL §4](DATA_MODEL.md) y DECISIONS T-D13.
 
-**Quedó a medias / riesgos:** antes de integrar hay que correr las 118 pruebas previas + RC1–RC6 en un entorno con
-Java. El cliente todavía escribe reservas por Firestore hasta T-03b; las callables y el servidor seguro ya están.
-No hubo deploy, merge ni cambios en Firebase/Cloudflare/WhatsApp.
+**Quedó a medias / riesgos:** T-03 queda verificada. El cliente todavía escribe reservas por Firestore hasta T-03b;
+las callables y el servidor seguro ya están. Los candados huérfanos de limpiezas administrativas se recuperan dentro
+de la misma transacción. No hubo deploy, merge ni cambios en Firebase/Cloudflare/WhatsApp.
 
 **Siguiente para el otro agente:** T-03b: conectar `createDirectBooking`, `createCounterBooking` y `cancelBooking`
 con las callables, conservar firmas y mostrar “Ese turno se acaba de ocupar”.

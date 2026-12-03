@@ -68,7 +68,23 @@ export async function reservarConCandadoEnTx(
     tx.get(cRef.collection('proposedMatches').where('date', '==', booking.date)),
   ]);
 
-  const lockTaken = lockSnaps.some((s) => s.exists && s.get('bookingId') !== booking.id);
+  // Una importación vieja o una limpieza administrativa puede haber borrado/cancelado la reserva sin su lock.
+  // Esos candados huérfanos se recuperan de forma segura dentro de esta misma transacción.
+  const foreignBookingIds = [...new Set(
+    lockSnaps
+      .filter((s) => s.exists && s.get('bookingId') !== booking.id)
+      .map((s) => s.get('bookingId') as string)
+      .filter(Boolean)
+  )];
+  const foreignBookings = foreignBookingIds.length
+    ? await tx.getAll(...foreignBookingIds.map((id) => cRef.collection('bookings').doc(id)))
+    : [];
+  const liveForeignIds = new Set(
+    foreignBookings
+      .filter((s) => s.exists && (s.get('status') === 'held' || s.get('status') === 'confirmed'))
+      .map((s) => s.id)
+  );
+  const lockTaken = lockSnaps.some((s) => s.exists && s.get('bookingId') !== booking.id && liveForeignIds.has(s.get('bookingId')));
   const legacyTaken = sameCourt.docs.some((d) => {
     if (d.id === booking.id) return false;
     const b = d.data() as Booking;

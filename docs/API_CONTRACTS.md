@@ -75,7 +75,8 @@ interface SlotLock { courtId: string; date: string; startMinute: number; endMinu
 **Implementado en T-03:** reservas directas/de mostrador, armado, Falta uno, turnos libres e importación de turnos
 fijos pasan por la misma primitiva transaccional. Los caminos de cancelación del servidor liberan únicamente los
 candados cuyo `bookingId` coincide. Las reservas históricas sin candado también se contrastan por solapamiento dentro
-de la transacción para no permitir una duplicación durante la transición.
+de la transacción para no permitir una duplicación durante la transición. Si una limpieza administrativa dejó un
+candado cuyo `bookingId` ya no existe o está cancelado, la misma transacción lo recupera sin abrir una carrera.
 
 ### 2.3 Callable `reservaCrear` (reemplaza en el servidor a `createDirectBooking`/`createCounterBooking` del cliente)
 Entrada: `{ clubId, courtId, date, startMinute, endMinute, kind: 'direct' | 'counter', guestName?, clientId?, paymentChoice }`
