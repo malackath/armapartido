@@ -15,6 +15,23 @@ externa). Se puede agregar después sin cambiar nada de lo que se construya.
 **La demo comercial usa un club nuevo y aislado, "Club Rambla Pádel" (ficticio), en la misma base de demo.**
 No se toca Los Jacarandás (lo usan los prospectos y las presentaciones). El nombre se puede cambiar sin costo.
 
+Ber lo confirmó también por escrito (03/12 01:24 UY): "motor propio sin costo y Club Rambla Pádel como entorno
+independiente de demostración", y "mantener Los Jacarandás intacto".
+
+### D-06 · 03/12/2026 · ESPERA a Ber (bloquea T-29, T-30, T-32)
+**Para usar el 094 202 607 en Armá Partido hay que cambiar el Worker `correo-malackath` (otro proyecto).**
+Recomendación: sí, con cambios aditivos (perfil nuevo + reenvío firmado + `/wa/enviar`), probados sin romper las
+otras demos y publicados con tu frase. Alternativa: dejar WhatsApp para después de la demo con app y push.
+
+### D-07 · 03/12/2026 · ESPERA a Ber
+**El perfil "canchas" que hoy contesta con una IA y clubes inventados.** Recomendación: reemplazarlo por el real
+(Club Rambla Pádel, reservas de verdad) cuando esté T-29; hasta entonces sacarlo del menú para que nadie vea una demo
+simulada de Armá Partido. Alternativa: dejarlo como está.
+
+### D-08 · 03/12/2026 · recomendada por defecto
+**Avisos por WhatsApp fuera de las 24 h (plantillas pagas de Meta): no por ahora.** En la demo Ber escribe primero
+y todo va dentro de la ventana gratis. Activar plantillas es gasto: lo decide Ber con la tabla de precios de Meta.
+
 ### D-03 · 03/12/2026 · recomendada por defecto, espera a Ber
 **El jugador de Ber es una cuenta nueva solo de demo, categoría 5ta, que Ber usa en su iPhone.**
 No usa el mail personal de Ber (así se puede reiniciar sin tocar su cuenta real). 5ta es la categoría con más
@@ -58,6 +75,18 @@ Sale de `claude/project-thread-d9thop`. Cada agente trabaja en sus ramas y une p
 ### T-D08 · 03/12/2026 · Primera ejecución solo documentación
 Esta entrega no cambia código de la app ni de las funciones. Se dejó `functions/.env.local` con
 `SIN_DISPARADORES=1` solo en la máquina de la nube para correr las pruebas (archivo ignorado por git).
+
+### T-D09 · 03/12/2026 · Capa conversacional separada y apagada
+Interfaz `interpretar → Intencion` (esquema cerrado) con intérprete por reglas por defecto; Gemini/Claude/OpenAI
+como adaptadores por `fetch`, sin librerías nuevas, apagados (`CONVERSACION_LLM=apagado`). El modelo nunca escribe
+datos (AI_AGENT §8).
+
+### T-D10 · 03/12/2026 · WhatsApp sin estado propio
+El canal WhatsApp llama a las mismas funciones del servidor que la app; el token de Meta queda solo en el Worker
+`correo-malackath` y Armá Partido le pide los envíos con un puente firmado (WHATSAPP.md §3).
+
+### T-D11 · 03/12/2026 · Duplicados primero
+Por pedido de Ber, T-03 (candado + choques de disponibilidad) es la primera tarea de Codex.
 
 ## Decisiones anteriores que siguen vigentes (resumen; detalle en CLAUDE.md y project files)
 - Categoría 1ra a 7ma, sin decimales en la UI; "cancha", nunca "pista"; sin afiliaciones FIP/AAP.

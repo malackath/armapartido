@@ -24,6 +24,7 @@ completa y la misma que está publicada en https://demo.armapartido.com (deploy 
         └─────────────────────────────────────────────────────────────────────────────────────────────────┘
         Cloudflare Pages: `armapartido-demo` (demo.armapartido.com + subdominios de clubes), `armapartido` (Muy pronto)
         Resend: mails desde contacto@armapartido.com (solo en la rama 4a3ata, ver CURRENT_STATE §6)
+        WhatsApp (propuesto): 094 202 607 vía Worker correo-malackath → función waEntrada (docs/WHATSAPP.md)
 ```
 
 - **Una sola app web** para todos los roles. El rol lo da la membresía del club (`clubs/{club}/memberships/{uid}.role`:

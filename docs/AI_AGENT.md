@@ -103,3 +103,22 @@ y en la invitación (`via: 'virtual'`), y la UI del centro de control lo muestra
 - No cobra, no aplica multas sin las reglas del club, no cambia categorías (solo sugiere al club, decisión 4.1).
 - No manda WhatsApp ni mails a terceros.
 - No usa datos de otros clubes salvo el modo invitados ya aprobado (misma categoría, con permiso del club).
+
+## 8. Capa conversacional opcional (Gemini, Claude u OpenAI) — separada del motor
+
+Pedido de Ber 03/12: dejarla preparada, opcional e independiente del matchmaking. Diseño:
+
+- Módulo `functions/src/conversacion/` con una sola interfaz:
+  `interpretar(texto, contexto) → Intencion` donde `Intencion` es un JSON cerrado:
+  `{ accion: 'me_sumo' | 'no_puedo' | 'mis_partidos' | 'bajarme' | 'quiero_jugar' | 'ayuda' | 'desconocida', fecha?, franja?, partidoId? }`
+  y `redactar(resultado, contexto) → texto` para la respuesta.
+- **Intérprete por defecto `reglas`** (botones y palabras clave, gratis, sin red). Es el que usa la demo.
+- Adaptadores opcionales `gemini`, `claude`, `openai`, elegidos con la variable `CONVERSACION_LLM`
+  (`apagado` por defecto). Claves en Secret Manager (`GEMINI_API_KEY`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`), nunca
+  en el repo. Usan `fetch` a la API HTTP de cada proveedor: no se agregan librerías.
+- **El modelo nunca escribe datos ni decide partidos**: solo devuelve una `Intencion` que se valida contra el
+  esquema; si no valida o el proveedor falla, se usa el intérprete por reglas. La acción la ejecutan las mismas
+  funciones del servidor (claimSeat, reservaCrear, etc.) con todas sus reglas.
+- Lo mismo sirve para WhatsApp (docs/WHATSAPP.md) y, más adelante, para un chat dentro de la app.
+- Costo: cero mientras esté `apagado`. Prenderlo es decisión de Ber (D-01 confirmó la demo sin servicio pago).
+- Pruebas: CV1–CV5 con el intérprete por reglas; los adaptadores se prueban con respuestas grabadas (sin red).

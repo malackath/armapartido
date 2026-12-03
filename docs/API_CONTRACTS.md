@@ -113,6 +113,20 @@ interface LiveKpis {
 La lógica de cálculo es pura en `src/lib/indicadores.ts` (dueño Codex, con pruebas) y la llama el servidor al final de
 cada acción del agente/claimSeat/cancelación y en el reloj. La pantalla se suscribe con `onSnapshot`.
 
+### 2.7 Choques de disponibilidad (además del candado)
+`reservarConCandado()` también corre `busyUidsAt` dentro de la transacción para los jugadores con cuenta de la
+reserva: error `failed-precondition` "Ya tenés un partido a esa hora". Vale para app, mostrador (si carga jugadores
+con cuenta), agente y WhatsApp. Pruebas RC5–RC6.
+
+### 2.8 Canal WhatsApp (propuesto, requiere OK de Ber): ver docs/WHATSAPP.md §3–§4
+`waEntrada` (onRequest, firmado HMAC), `/wa/enviar` en el Worker, colecciones `waLinks`, `waLinkCodes`,
+`waEntradas`, `users/{uid}/private/whatsapp`. Canal nuevo `whatsapp` en la matriz de `notify.ts` (apagado salvo
+jugador vinculado).
+
+### 2.9 Capa conversacional: ver AI_AGENT §8
+`interpretar(texto, contexto) → Intencion` (esquema cerrado) y `redactar(...)`. Variable `CONVERSACION_LLM`
+(`apagado` | `gemini` | `claude` | `openai`), `apagado` por defecto.
+
 ## 3. Contratos de UI (dueño Claude Code)
 - Pestaña nueva `control` (Centro de control de la demo): solo si `DEMO_MODE` y el club es demo y el rol es dueño/plataforma.
 - Admin → "Decisiones de la IA" (lista + detalle con la explicación) y "Panel en vivo" (indicadores).

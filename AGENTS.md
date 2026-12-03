@@ -9,7 +9,8 @@ Armá Partido (armapartido.com): webapp SaaS multi-club para canchas de pádel e
 1. `docs/HANDOFF.md` — última entrada: qué cambió, qué quedó a medias, qué te toca.
 2. `docs/TASK_BOARD.md` — tus tareas (dueño **CX**), dependencias y criterios.
 3. `docs/CURRENT_STATE.md` — qué funciona de verdad, qué es mock, riesgos.
-4. `docs/ARCHITECTURE.md`, `docs/DATA_MODEL.md`, `docs/API_CONTRACTS.md`, `docs/AI_AGENT.md`, `docs/DEMO_PLAN.md`.
+4. `docs/ARCHITECTURE.md`, `docs/DATA_MODEL.md`, `docs/API_CONTRACTS.md`, `docs/AI_AGENT.md`, `docs/DEMO_PLAN.md`,
+   `docs/WHATSAPP.md` (auditoría del 094 y diseño del canal), `docs/PUSH_IPHONE.md`.
 5. `CLAUDE.md` — historia detallada de cada módulo (está escrito para Claude Code pero vale para todos).
 6. `docs/DECISIONS.md` — no reabras lo que ya está decidido.
 
@@ -42,6 +43,9 @@ En sandboxes con proxy (sin poder registrar disparadores en el emulador): crear 
   español de Uruguay en todo texto visible ("vos", "tocá", "sumate").
 - **No cambies el comportamiento de producción** con lo de demo: todo lo nuevo de demo detrás de `club.isDemo` +
   `DEMO_ENV=1`; todo lo nuevo de producción detrás de configuración del club apagada por defecto.
+- **WhatsApp 094 202 607**: lo administra otro proyecto (Worker `correo-malackath`). No lo toques, no mandes mensajes
+  y no uses su token. Tu parte es `waEntrada` en Armá Partido, y solo cuando D-06 esté aprobada.
+- **Los Jacarandás y Club del Parque quedan intactos**: lo nuevo vive en el club `rambla_padel`.
 - Commits y PRs sin nombres de modelos de IA.
 
 ## 4. Quién es dueño de qué (no edites archivos del otro sin acordarlo en HANDOFF)

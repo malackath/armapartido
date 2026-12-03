@@ -10,7 +10,7 @@ estado acá en su propio PR y anota en HANDOFF.md. Una tarea = una rama = un PR 
 | T-00 | Arreglar `scripts/test-caja.ts` (busca `demo_rec_7`, el anulado es `demo_rec_9`; mejor buscar por `status`) | CX | P1 | — | pendiente |
 | T-01 | Crear `demo/integracion` desde d9thop y unir `4a3ata` (mails, funciones ya publicadas) y `a0m9wx` (contraste); resolver conflictos | CC | P0 | — | pendiente |
 | T-02 | Funciones de demo y `huecoSimular` solo con `DEMO_ENV=1` + `club.isDemo`; actuar por ficticios solo staff/plataforma en clubes demo | CX | P0 | T-05 | pendiente |
-| T-03 | Candado `slotLocks` + `reservarConCandado()` en todos los caminos del servidor + callables `reservaCrear`/`reservaCancelar` | CX | P0 | T-01 | pendiente |
+| T-03 | **PRIMERO (Ber 03/12)** Candado `slotLocks` + `reservarConCandado()` con `busyUidsAt` (choques de disponibilidad) en todos los caminos del servidor + callables `reservaCrear`/`reservaCancelar` | CX | P0 | T-01 | pendiente |
 | T-03b | `createDirectBooking`/`createCounterBooking`/`cancelBooking` llaman a las callables (misma firma) + mensaje "Ese turno se acaba de ocupar" | CC | P0 | T-03 | pendiente |
 | T-04 | `npm run check` = lint app + tsc funciones + build + pruebas puras; plantilla de PR con checklist | CC | P0 | T-01 | pendiente |
 | T-05 | Tipos `src/types/demo.ts` (AgentDecision, SlotLock, AgentConfig, DemoConfig, VirtualProfile, LiveKpis) + campos opcionales en `Club` | CX | P0 | T-01 | pendiente |
@@ -32,13 +32,21 @@ estado acá en su propio PR y anota en HANDOFF.md. Una tarea = una rama = un PR 
 | T-23 | `scripts/verify-demo-ia.cjs` (Playwright, 10 criterios con dos navegadores: jugador y club) | CC | P1 | T-17, T-18 | pendiente |
 | T-24 | Ensayo completo con DEMO_SCRIPT (2 veces seguidas) y ajustes | CC + BER | P0 | todo P0 | pendiente |
 | T-25 | Publicar en demo.armapartido.com (funciones, reglas, índices, app, subdominio `rambla`) | CC | P0 | T-24 + **orden escrita de Ber** | pendiente |
+| T-27 | Guía de push en iPhone (docs/PUSH_IPHONE.md, hecha) + generar VAPID en Firebase con Ber + prueba en su iPhone | CC + BER | P0 | — | guía hecha; resto pendiente |
+| T-28 | Capa conversacional `functions/src/conversacion/` con intérprete por reglas + adaptadores Gemini/Claude/OpenAI apagados (`CONVERSACION_LLM=apagado`), pruebas CV1–CV5 | CX | P1 | T-05 | pendiente |
+| T-29 | Puente WhatsApp en Armá Partido: `waEntrada` (HMAC, idempotencia), vinculación por código, botones Me sumo / No puedo / Mis partidos / Bajarme / Quiero jugar, canal `whatsapp` en `notify.ts` | CX | P1 | T-28, **OK de Ber D-06** | bloqueada por D-06 |
+| T-30 | Cambios en el Worker `correo-malackath` (otro proyecto): perfil Armá Partido real en el menú, reenvío firmado a `waEntrada`, `/wa/enviar`; probado con `wrangler dev --remote` sin romper La Gloria, obras ni dentista; publicar solo con frase de Ber | CC | P1 | T-29, **OK de Ber D-06/D-07** | bloqueada por D-06 |
+| T-31 | Prueba automática "Los Jacarandás intacto": cargar el escenario Rambla y comprobar que ningún documento de `los_jacarandas` ni `club_del_parque` cambió | CX | P0 | T-06 | pendiente |
+| T-32 | Pantalla Perfil → Avisos → WhatsApp (vincular con código, apagar) | CC | P1 | T-29 | bloqueada por D-06 |
 | T-20 | Partir el bundle por rol (`import()` de Mostrador/Admin/Plataforma) | CC | P2 | — | pendiente |
 | T-21 | Mover `server.ts`, `@google/genai`, `firebase-applet-config.json` a `_a_borrar/` (sin borrar) | CC | P2 | OK de Ber | pendiente |
 | T-26 | "Hora de la demo" con saltos (+15 min / +1 h) solo para agente y centro de control | CX | P2 | T-12 | pendiente |
 
 ## Criterios de aceptación por tarea (resumen; los de la demo completa están en DEMO_PLAN §10)
 - **Toda tarea**: `npm run check` y `cd functions && npm test` pasan; no se rompe ninguna prueba existente (118 de servidor + puras); textos en español de Uruguay; sin dependencias nuevas; contratos tocados documentados.
-- **T-03**: 50 intentos concurrentes de reservar la misma cancha-hora por caminos distintos dejan exactamente 1 reserva viva (RC1–RC4).
+- **T-03**: 50 intentos concurrentes de reservar la misma cancha-hora por caminos distintos (app, mostrador, agente, WhatsApp) dejan exactamente 1 reserva viva (RC1–RC4); un jugador no puede quedar en dos turnos que se pisan (RC5–RC6).
+- **T-29/T-30**: un "Me sumo" por WhatsApp y otro por la app al mismo tiempo para el último lugar → entra uno solo y los dos canales muestran lo mismo; La Gloria, obras y dentista siguen respondiendo igual (prueba con `wrangler dev --remote`).
+- **T-28**: con `CONVERSACION_LLM=apagado` no sale ninguna llamada de red; una respuesta inválida del modelo cae al intérprete por reglas.
 - **T-06**: misma semilla ⇒ mismos 150 jugadores (prueba de igualdad); distribución de categorías dentro de ±2 pp de la tabla.
 - **T-07**: toda búsqueda abierta por el agente tiene su `AgentDecision`; la explicación no menciona nada que no esté en el documento (EX1–EX3).
 - **T-09**: con semilla fija, las respuestas virtuales son las mismas en dos corridas; todas pasan por `claimSeat`/`declineInvite`.

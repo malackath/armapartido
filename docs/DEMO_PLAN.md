@@ -4,6 +4,8 @@ Objetivo: mostrar a un club, en vivo y sin trucos, que Armá Partido detecta una
 jugadores compatibles, convoca al celular, completa el partido, reserva la cancha sin duplicar y lo muestra en el
 panel del club, explicando por qué decidió así.
 
+Meta de Ber (03/12): **una demo comercial completamente operativa, no un prototipo visual.**
+
 Principio rector: **el motor, las reservas, los avisos y la sincronización son reales**. Lo único simulado es la
 decisión humana de los jugadores ficticios (aceptar, rechazar, demorar o no contestar), y siempre se ve etiquetada
 como "Virtual".
@@ -17,12 +19,14 @@ como "Virtual".
 | Agente | Cloud Functions de `armapartido-demo` | Real |
 | Jugadores virtuales (150) | Datos en Firestore + `functions/src/demo/virtuales.ts` | Decisión simulada, ejecución real |
 | Sincronización | Firestore `onSnapshot` + FCM (push) | Real |
+| Canal WhatsApp (opcional, requiere OK de Ber) | 094 202 607 vía Worker `correo-malackath` → Cloud Function `waEntrada` | Real: mismas funciones y datos que la app (docs/WHATSAPP.md) |
 
 ## 2. Entorno DEMO
 
 - **Mismo proyecto Firebase `armapartido-demo`** (no se crea otro: costo y configuración), con un **club nuevo y
   aislado** marcado `isDemo: true`: "Club Rambla Pádel" (ficticio), id `rambla_padel`, slug `rambla` (DECISIONS D-02).
-  Los Jacarandás y Club del Parque siguen como están para las demos que ya se usan.
+  **Los Jacarandás y Club del Parque quedan intactos** (confirmado por Ber 03/12): nada de lo nuevo escribe en esos
+  clubes, su reinicio no cambia, y una prueba automática lo verifica (T-31).
 - Las funciones de demo solo responden si las funciones corren con `DEMO_ENV=1` (variable en `functions/.env` de
   `demo-build`, nunca en producción) **y** el club tiene `isDemo: true`. Producción (futuro proyecto propio) nunca
   tendrá `DEMO_ENV`.
@@ -79,6 +83,15 @@ centro de control.
 - Cuando entra el cuarto: reserva `confirmed` + candado, aviso "Partido confirmado" a los 4 humanos, Mostrador y
   Panel en vivo se actualizan solos.
 
+## 7b. Canal WhatsApp (pedido de Ber 03/12; se construye solo con su OK, ver WHATSAPP.md)
+- El jugador puede hacer lo mismo por la app o por WhatsApp: recibir la invitación, "Me sumo" / "No puedo",
+  ver sus partidos, bajarse, pedir jugar hoy. Ambos canales llaman a las mismas funciones del servidor: no hay estado
+  duplicado. Si se suma por WhatsApp, la app y la Mac lo muestran al instante, y al revés.
+- Número 094 202 607, compartido con demos de otros proyectos: se agrega Armá Partido al menú existente sin romper
+  las otras. Ber escribe "hola" antes de la demo para abrir la ventana de 24 h (sin costo de plantillas).
+- Interpretación con botones y palabras (gratis). Capa con Gemini/Claude/OpenAI preparada y apagada (AI_AGENT §8).
+- Criterios 4 y 5 se pueden cumplir por cualquiera de los dos canales; la demo muestra los dos.
+
 ## 8. Centro de control (pestaña `control`, solo dueño/plataforma en club demo)
 
 ```
@@ -113,7 +126,7 @@ mediana de minutos para llenar), decisiones del agente hoy. Contrato `LiveKpis` 
 | 5 | Acepta desde el celular | "Me sumo" → `faltaUnoMeSumo` → `claimSeat` | AG4 | toque real |
 | 6 | Los virtuales responden | `demoLatido` ejecuta respuestas programadas por `claimSeat`/`declineInvite` | DV1–DV4 (semilla fija → mismo resultado) | se ven con etiqueta Virtual |
 | 7 | El partido se completa solo | al 4/4, `claimSeat` crea/confirma la reserva y cierra la búsqueda | AG5 | estado "Completo" |
-| 8 | Cancha reservada sin duplicaciones | `slotLocks` en transacción en todos los caminos | RC1–RC4: dos reservas simultáneas (cliente vs agente, mostrador vs jugador) → una sola | intentar reservar la misma cancha desde el Mostrador → "Ese turno se acaba de ocupar" |
+| 8 | Cancha reservada sin duplicaciones ni choques de disponibilidad | **Prioridad 1 (Ber 03/12)**: `slotLocks` en transacción en todos los caminos + `busyUidsAt` (nadie en dos partidos a la vez) también en reservas directas y del mostrador | RC1–RC6: reservas simultáneas por app, mostrador, agente y WhatsApp → una sola; un jugador no queda en dos turnos que se pisan | intentar reservar la misma cancha desde el Mostrador → "Ese turno se acaba de ocupar" |
 | 9 | Dashboard se actualiza en tiempo real | `kpis/live` actualizado por el servidor + `onSnapshot` | KP1–KP4 (cálculo puro) | números cambian sin recargar |
 | 10 | Registra y explica la decisión | `agentDecisions.explanation` + vista "Decisiones de la IA" | EX1–EX3 (texto solo con datos guardados) | Ber abre la decisión y la lee |
 
@@ -121,10 +134,11 @@ La demo está "lista" cuando los 10 pasan dos veces seguidas en vivo con el esce
 pruebas automáticas (`npm test` + nuevas) pasan.
 
 ## 11. Etapas (orden y dueños en TASK_BOARD.md)
-1. **Cimientos** (paralelo): T-00 a T-04 (arreglos, candado, chequeo único).
+1. **Cimientos, primero la protección contra duplicados** (paralelo): T-03/T-03b (candado y choques), T-01, T-02, T-04, T-00.
 2. **Motor de demo** (Codex): escenarios + 150 jugadores, `agentDecisions`, `agenteRevisar`, virtuales, `kpis/live`, callables de demo.
 3. **Pantallas** (Claude Code, con vista previa para Ber): centro de control, decisiones, panel en vivo, etiquetas, PWA del club.
-4. **iPhone**: VAPID, instalación, prueba de push (Ber con su iPhone, guiado).
+4. **iPhone**: VAPID, instalación, prueba de push (Ber con su iPhone, guiado; docs/PUSH_IPHONE.md).
+4b. **WhatsApp** (si Ber da el OK de D-06): puente con el Worker, vinculación, botones, capa conversacional apagada.
 5. **Ensayo**: guion DEMO_SCRIPT dos veces; arreglos.
 6. **Publicación** en demo.armapartido.com con orden escrita de Ber.
 

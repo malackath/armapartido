@@ -59,6 +59,7 @@ Leyenda: **Real** = funciona contra Firebase con lógica de verdad. **Parcial** 
 | Cuponera en el celular (QR) | Real | Google/Apple Wallet **apagadas** (faltan cuentas) |
 | Bandeja de avisos en la app | Real | `clubs/{club}/notifications` en tiempo real |
 | Push al celular | **Parcial** | Código completo, pero la demo **no tiene `VITE_FIREBASE_VAPID_KEY`**: hoy no llega ningún push. En iPhone exige iOS 16.4+ y la app instalada en la pantalla de inicio |
+| WhatsApp | **Mock fuera del repo** | El 094 202 607 tiene un perfil "Reservar una cancha (Armá Partido)" en el Worker `correo-malackath` (otro proyecto) que es una IA con clubes inventados, sin conexión con Firebase. Auditoría en docs/WHATSAPP.md |
 | Mails | **No existe en la rama completa** | `emailSent: true` en los avisos es engañoso: solo marca el canal; no sale ningún mail (Resend vive en 4a3ata) |
 | Pagar con Mercado Pago | **Mock** | `MercadoPagoModal.tsx` dice "Checkout Mercado Pago (Simulado)" |
 | Instalar como PWA | Real | manifiesto + apple-touch-icon; manifiesto por club en `public/clubes/<slug>/` |
@@ -125,4 +126,5 @@ Leyenda: **Real** = funciona contra Firebase con lógica de verdad. **Parcial** 
 ## 6. Dependencias externas
 Firebase (Auth, Firestore, Functions, Storage, FCM, Secret Manager, Cloud Scheduler) en Blaze con alerta de US$5;
 Cloudflare (Pages, DNS, Email Routing); Resend (mails, cuenta gratis); Google Fonts; Google Maps por link (sin API);
-Google/Apple Wallet (apagadas). Nada de esto se reemplaza para la demo.
+Google/Apple Wallet (apagadas); WhatsApp Cloud API de Meta (número 094 202 607, administrado por el Worker
+`correo-malackath` de otro proyecto, ver docs/WHATSAPP.md). Nada de esto se reemplaza para la demo.
