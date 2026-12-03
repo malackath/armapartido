@@ -5,7 +5,7 @@ recomendada (regla de Ber); Ber puede cambiarla y se actualiza acá.
 
 ## Producto y negocio (las decide Ber)
 
-### D-01 · 03/12/2026 · recomendada por defecto, espera a Ber
+### D-01 · 03/12/2026 · CONFIRMADA por Ber (tarjeta, 03/12 01:23 UY)
 **La "IA" de la demo es el motor propio de Armá Partido, sin modelo de lenguaje pago.**
 Explicaciones con plantillas en español armadas con los números reales de cada decisión.
 Alternativa: sumar Gemini o Claude solo para redactar las explicaciones (costo por uso, clave nueva, dependencia
