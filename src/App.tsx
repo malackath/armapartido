@@ -132,13 +132,6 @@ export default function App() {
     }
   }, [authUser]);
 
-  // La vista de gestión se deriva de la sección abierta: no hay selector de rol a la vista.
-  useEffect(() => {
-    setPerspectiveRole(
-      activeTab === 'staff' || activeTab === 'cantina' ? 'staff' : activeTab === 'admin' || activeTab === 'control' ? 'admin' : activeTab === 'platform' ? 'platform_owner' : 'player'
-    );
-  }, [activeTab]);
-
   // Active club real-time collections
   const [courts, setCourts] = useState<Court[]>([]);
   const [memberships, setMemberships] = useState<ClubMembership[]>([]);
@@ -417,18 +410,36 @@ export default function App() {
   }, [authUser, activeClub, isPlatformOwner]);
 
   // Membresía propia leída aparte: la lista de arriba solo trae las visibles y el encargado que no juega no está (T-14).
-  const [myMembership, setMyMembership] = useState<{ clubId: string; m: ClubMembership | null } | null>(null);
+  // Va atada al club y a la cuenta: si cambia cualquiera de los dos (otra sesión en la misma compu, otro club) se
+  // borra y no cuenta hasta que llegue la del par nuevo, para que nadie herede el rol de la sesión anterior.
+  // Esto solo decide qué pantallas se muestran: los permisos reales los validan las reglas y el servidor.
+  const [myMembership, setMyMembership] = useState<{ clubId: string; uid: string; m: ClubMembership | null } | null>(null);
+  const activeClubIdForMembership = activeClub?.id ?? '';
+  const authUid = authUser?.uid ?? '';
   useEffect(() => {
-    if (!authUser || !activeClub) return;
-    const clubId = activeClub.id;
-    return subscribeMyMembership(clubId, authUser.uid, (m) => setMyMembership({ clubId, m }));
-  }, [authUser, activeClub?.id]);
-  const myMembershipReady = !!activeClub && myMembership?.clubId === activeClub.id;
+    setMyMembership(null);
+    if (!authUid || !activeClubIdForMembership) return;
+    const clubId = activeClubIdForMembership;
+    const uid = authUid;
+    let alive = true;
+    const unsub = subscribeMyMembership(clubId, uid, (m) => {
+      if (alive) setMyMembership({ clubId, uid, m });
+    });
+    return () => {
+      alive = false;
+      unsub();
+    };
+  }, [authUid, activeClubIdForMembership]);
+  const myMembershipReady =
+    !!authUid && !!activeClubIdForMembership && myMembership?.clubId === activeClubIdForMembership && myMembership?.uid === authUid;
 
-  const currentMembership = useMemo(
-    () => memberships.find((m) => m.uid === authUser?.uid) || (myMembershipReady ? myMembership?.m ?? undefined : undefined),
-    [memberships, authUser, myMembership, myMembershipReady]
-  );
+  const currentMembership = useMemo(() => {
+    if (!authUid || !activeClubIdForMembership) return undefined;
+    // La propia, cuando ya llegó para este club y esta cuenta, manda; mientras tanto, solo la de la lista que coincida
+    // en club y cuenta (nunca una de otro club o de otra sesión).
+    if (myMembershipReady) return myMembership?.m ?? undefined;
+    return memberships.find((m) => m.uid === authUid && m.clubId === activeClubIdForMembership);
+  }, [memberships, authUid, activeClubIdForMembership, myMembership, myMembershipReady]);
 
   // Registro: si al terminar no pudo sumarse al club (mail sin confirmar), lo reintenta al volver a entrar.
   useEffect(() => {
@@ -473,18 +484,29 @@ export default function App() {
   const canAccessCantina = canAccessAdmin || currentMembership?.role === 'cantina';
 
   // Entrar por un link o por la app instalada con ?tab=staff (T-14) no da permisos: si la cuenta no tiene ese rol,
-  // vuelve a Inicio en vez de quedar en una pantalla vacía. Espera a que carguen las membresías del club.
+  // vuelve a Inicio en vez de quedar en una pantalla vacía. Hasta saber la membresía de esta cuenta en este club,
+  // una pantalla de gestión no se considera permitida (ni siquiera la barra "Estás en la gestión del club").
+  const gestionAllowed: Partial<Record<ActiveTab, boolean>> = {
+    staff: canAccessStaff,
+    admin: canAccessAdmin,
+    control: canAccessControl,
+    cantina: canAccessCantina,
+    platform: isPlatformOwner,
+  };
+  const activeTabAllowed = !(activeTab in gestionAllowed) || (gestionAllowed[activeTab] === true && (myMembershipReady || isPlatformOwner || activeClub?.ownerUid === authUid));
   useEffect(() => {
     if (!authUser || !activeClub || !myMembershipReady) return;
-    const allowed: Partial<Record<ActiveTab, boolean>> = {
-      staff: canAccessStaff,
-      admin: canAccessAdmin,
-      control: canAccessControl,
-      cantina: canAccessCantina,
-      platform: isPlatformOwner,
-    };
-    if (allowed[activeTab] === false) setActiveTab('home');
+    if (gestionAllowed[activeTab] === false) setActiveTab('home');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authUser, activeClub, myMembershipReady, activeTab, canAccessStaff, canAccessAdmin, canAccessControl, canAccessCantina, isPlatformOwner]);
+
+  // La vista de gestión se deriva de la sección abierta, solo si la cuenta puede verla: no hay selector de rol a la vista.
+  useEffect(() => {
+    const tab = activeTabAllowed ? activeTab : 'home';
+    setPerspectiveRole(
+      tab === 'staff' || tab === 'cantina' ? 'staff' : tab === 'admin' || tab === 'control' ? 'admin' : tab === 'platform' ? 'platform_owner' : 'player'
+    );
+  }, [activeTab, activeTabAllowed]);
 
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.read && n.recipientUid === authUser?.uid).length,
@@ -755,7 +777,7 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'staff' && canAccessStaff && (
+            {activeTab === 'staff' && activeTabAllowed && canAccessStaff && (
               <StaffCounterView
                 club={activeClub}
                 courts={courts}
@@ -770,7 +792,7 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'cantina' && canAccessCantina && userProfile && (
+            {activeTab === 'cantina' && activeTabAllowed && canAccessCantina && userProfile && (
               <CantinaView
                 club={activeClub}
                 courts={courts}
@@ -782,7 +804,7 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'admin' && canAccessAdmin && (
+            {activeTab === 'admin' && activeTabAllowed && canAccessAdmin && (
               <ClubAdminView
                 club={activeClub}
                 courts={courts}
@@ -799,11 +821,11 @@ export default function App() {
               />
             )}
 
-            {activeTab === 'control' && canAccessControl && (
+            {activeTab === 'control' && activeTabAllowed && canAccessControl && (
               <CentroDeControl club={activeClub} courts={courts} bookings={bookings} onToast={showToast} />
             )}
 
-            {activeTab === 'platform' && isPlatformOwner && (
+            {activeTab === 'platform' && activeTabAllowed && isPlatformOwner && (
               <PlatformOwnerView
                 clubs={clubs}
                 activeClubId={activeClub.id}
