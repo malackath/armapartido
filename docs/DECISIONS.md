@@ -18,7 +18,7 @@ No se toca Los Jacarandás (lo usan los prospectos y las presentaciones). El nom
 Ber lo confirmó también por escrito (03/12 01:24 UY): "motor propio sin costo y Club Rambla Pádel como entorno
 independiente de demostración", y "mantener Los Jacarandás intacto".
 
-### D-06 · 03/12/2026 · ESPERA a Ber (bloquea T-29, T-30, T-32)
+### D-06 · 03/12/2026 · CONFIRMADA por Ber (tarjeta, 03/12 01:30 UY): sí, con cambios que no rompan
 **Para usar el 094 202 607 en Armá Partido hay que cambiar el Worker `correo-malackath` (otro proyecto).**
 Recomendación: sí, con cambios aditivos (perfil nuevo + reenvío firmado + `/wa/enviar`), probados sin romper las
 otras demos y publicados con tu frase. Alternativa: dejar WhatsApp para después de la demo con app y push.

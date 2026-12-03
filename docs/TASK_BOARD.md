@@ -34,10 +34,10 @@ estado acá en su propio PR y anota en HANDOFF.md. Una tarea = una rama = un PR 
 | T-25 | Publicar en demo.armapartido.com (funciones, reglas, índices, app, subdominio `rambla`) | CC | P0 | T-24 + **orden escrita de Ber** | pendiente |
 | T-27 | Guía de push en iPhone (docs/PUSH_IPHONE.md, hecha) + generar VAPID en Firebase con Ber + prueba en su iPhone | CC + BER | P0 | — | guía hecha; resto pendiente |
 | T-28 | Capa conversacional `functions/src/conversacion/` con intérprete por reglas + adaptadores Gemini/Claude/OpenAI apagados (`CONVERSACION_LLM=apagado`), pruebas CV1–CV5 | CX | P1 | T-05 | pendiente |
-| T-29 | Puente WhatsApp en Armá Partido: `waEntrada` (HMAC, idempotencia), vinculación por código, botones Me sumo / No puedo / Mis partidos / Bajarme / Quiero jugar, canal `whatsapp` en `notify.ts` | CX | P1 | T-28, **OK de Ber D-06** | bloqueada por D-06 |
-| T-30 | Cambios en el Worker `correo-malackath` (otro proyecto): perfil Armá Partido real en el menú, reenvío firmado a `waEntrada`, `/wa/enviar`; probado con `wrangler dev --remote` sin romper La Gloria, obras ni dentista; publicar solo con frase de Ber | CC | P1 | T-29, **OK de Ber D-06/D-07** | bloqueada por D-06 |
+| T-29 | Puente WhatsApp en Armá Partido: `waEntrada` (HMAC, idempotencia), vinculación por código, botones Me sumo / No puedo / Mis partidos / Bajarme / Quiero jugar, canal `whatsapp` en `notify.ts` | CX | P1 | T-28, D-06 ✓ | pendiente |
+| T-30 | Cambios en el Worker `correo-malackath` (otro proyecto): perfil Armá Partido real en el menú, reenvío firmado a `waEntrada`, `/wa/enviar`; probado con `wrangler dev --remote` sin romper La Gloria, obras ni dentista; publicar solo con frase de Ber | CC | P1 | T-29, D-06 ✓, D-07 | pendiente (publicar solo con frase de Ber) |
 | T-31 | Prueba automática "Los Jacarandás intacto": cargar el escenario Rambla y comprobar que ningún documento de `los_jacarandas` ni `club_del_parque` cambió | CX | P0 | T-06 | pendiente |
-| T-32 | Pantalla Perfil → Avisos → WhatsApp (vincular con código, apagar) | CC | P1 | T-29 | bloqueada por D-06 |
+| T-32 | Pantalla Perfil → Avisos → WhatsApp (vincular con código, apagar) | CC | P1 | T-29 | pendiente |
 | T-20 | Partir el bundle por rol (`import()` de Mostrador/Admin/Plataforma) | CC | P2 | — | pendiente |
 | T-21 | Mover `server.ts`, `@google/genai`, `firebase-applet-config.json` a `_a_borrar/` (sin borrar) | CC | P2 | OK de Ber | pendiente |
 | T-26 | "Hora de la demo" con saltos (+15 min / +1 h) solo para agente y centro de control | CX | P2 | T-12 | pendiente |
