@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { isVirtualUid } from '../demo/escenarios/jugadores';
 import { ChevronLeft, ChevronRight, CircleX, Plus, QrCode, Trash2, X } from 'lucide-react';
 import type {
   Booking,
@@ -185,7 +186,8 @@ export const StaffCounterView: React.FC<StaffCounterViewProps> = ({
   const activeCourts = useMemo(() => courts.filter((c) => c.active), [courts]);
   const slots = useMemo(() => generateDaySlots(club), [club]);
   const memberByUid = useMemo(() => {
-    const map = new Map(memberships.map((m) => [m.uid, m]));
+    // Demo comercial: los jugadores virtuales (demo-v…) se nombran "(virtual)" en todo el Mostrador.
+    const map = new Map(memberships.map((m) => [m.uid, isVirtualUid(m.uid) ? { ...m, displayName: `${m.displayName} (virtual)` } : m]));
     // Invitados (etapa 6b): no son socios; se nombran desde el partido, marcados como invitados.
     for (const pm of proposedMatches) {
       for (const sl of pm.slots ?? []) {

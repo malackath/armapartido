@@ -4,6 +4,8 @@ import { formatCategory, formatDateFriendly, formatMinutes, formatUYU, getTodayI
 import { chooseFillOutcome, claimFillSeat, declineFillInvite, dropFromMatch, updateAlertPrefs } from '../services/firestoreService';
 import { categoryRangeLabel, categoryWindow, fillLinkUrl, mapsUrl, shareMessage, whatsappUrl } from '../lib/compartir';
 import { BrandIcon } from './BrandIcon';
+import { isVirtualUid } from '../demo/escenarios/jugadores';
+import { VirtualChip } from './demo/VirtualChip';
 
 // Pantallas de "Falta uno" (vista previa aprobada: Paddle.URU/docs/falta-uno-pantallas.png).
 
@@ -20,7 +22,7 @@ function when(date: string, start: number, end: number): string {
   return `${formatDateFriendly(date, false)} · ${formatMinutes(start)} a ${formatMinutes(end)}`;
 }
 
-const PlayerRow: React.FC<{ name: string; category?: number; empty?: string; you?: boolean }> = ({ name, category, empty, you }) => (
+const PlayerRow: React.FC<{ name: string; category?: number; empty?: string; you?: boolean; virtual?: boolean }> = ({ name, category, empty, you, virtual }) => (
   <div className="flex items-center gap-2.5 border-b border-mist py-2 last:border-0">
     <span
       className={`flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
@@ -32,6 +34,7 @@ const PlayerRow: React.FC<{ name: string; category?: number; empty?: string; you
     <span className={`flex-1 text-sm font-semibold ${empty ? 'text-muted' : 'text-ink'}`}>
       {empty ? name : `${shortName(name)}${you ? ' (vos)' : ''}`}
     </span>
+    {virtual && <VirtualChip />}
     {category ? <span className="rounded-full bg-mist px-2 py-0.5 text-xs font-semibold text-brand">{formatCategory(category)}</span> : null}
   </div>
 );
@@ -113,7 +116,7 @@ export const FillInviteCard: React.FC<{
         <p className="mt-1 text-[19px] font-semibold text-ink">{invite.courtName}</p>
         <div className="mt-2">
           {(match?.slots ?? []).map((s) => (
-            <PlayerRow key={s.uid} name={s.displayName} category={s.category} />
+            <PlayerRow key={s.uid} name={s.displayName} category={s.category} virtual={isVirtualUid(s.uid)} />
           ))}
           {Array.from({ length: seatsLeft }).map((_, i) => (
             <PlayerRow key={`e${i}`} name="Tu lugar" empty="+" />
