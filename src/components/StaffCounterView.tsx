@@ -24,6 +24,7 @@ import {
 import {
   cancelBooking,
   createCounterBooking,
+  UserFacingError,
   markBookingNoShow,
   recordTournamentMatchResult,
   stopFillSearch,
@@ -1312,6 +1313,8 @@ const ChargePanel: React.FC<ChargePanelProps> = ({ club, booking, info, membersh
     try {
       await fn();
       onToast(msg);
+    } catch (err) {
+      onToast(err instanceof UserFacingError ? err.message : 'No pudimos hacerlo. Probá de nuevo.');
     } finally {
       setBusy(false);
     }
@@ -1575,6 +1578,8 @@ const NewBookingModal: React.FC<{
       });
       onToast(`Reserva cargada: ${court.name}, ${formatMinutes(slot.startMinute)}, a nombre de ${client.name}.`);
       onClose();
+    } catch (err) {
+      onToast(err instanceof UserFacingError ? err.message : 'No pudimos cargar la reserva. Probá de nuevo.');
     } finally {
       setBusy(false);
     }

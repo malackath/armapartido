@@ -709,7 +709,8 @@ service cloud.firestore {
           && incoming().updatedAt == request.time
           && (
             isClubStaffOrAdmin(clubId) ||
-            (isClubMember(clubId) && incoming().createdByUid == request.auth.uid && incoming().type in ['direct', 'matched', 'tournament'])
+            // T-03b (03/12): la reserva directa del jugador la crea el servidor (reservaCrear, con candado); el celular ya no.
+            (isClubMember(clubId) && incoming().createdByUid == request.auth.uid && incoming().type in ['matched', 'tournament'])
           );
         allow update: if isEmailVerified() && isValidId(clubId) && isValidId(bookingId)
           && isValidBooking(incoming(), clubId, bookingId)

@@ -815,85 +815,22 @@ export async function createDirectBooking(params: {
   /** Seña en horario pico (regla del club). Si viene, se cobra solo esto por Mercado Pago. */
   peakDeposit?: number;
 }): Promise<Booking> {
-  const { club, court, date, startMinute, endMinute, userUid, userName, paymentChoice, peakDeposit = 0 } = params;
-  const bookingId = makeId('bk');
-  const totalPrice = calculateSlotPrice(club, date, startMinute);
-  const isDeposit = paymentChoice === 'mercadopago' && (peakDeposit > 0 || club.mpMode === 'deposit');
-  const mpAmount =
-    paymentChoice === 'mercadopago'
-      ? peakDeposit > 0
-        ? Math.min(peakDeposit, totalPrice)
-        : club.mpMode === 'deposit'
-        ? Math.round((totalPrice * club.mpDepositPercent) / 100)
-        : totalPrice
-      : 0;
-
-  const booking: Booking = {
-    id: bookingId,
-    clubId: club.id,
-    courtId: court.id,
-    courtName: court.name,
-    date,
-    startMinute,
-    endMinute,
-    type: 'direct',
-    status: 'confirmed',
-    createdByUid: userUid,
-    playerUids: [userUid],
-    guestName: userName.slice(0, 80),
-    totalPrice,
-    paidAmount: mpAmount,
-    paymentMethod: paymentChoice,
-    paymentStatus: paymentChoice === 'mercadopago' ? (isDeposit ? 'deposit_paid' : 'paid') : 'pending',
-    holdExpiresAt: '',
-  };
-
-  const path = `clubs/${club.id}/bookings/${bookingId}`;
+  // T-03b: la reserva la crea el servidor (reservaCrear) con candado por cancha y turno, en una sola transacción.
+  // Si dos personas tocan el mismo turno a la vez entra una sola; la otra ve "Ese turno se acaba de ocupar."
+  const { club, court, date, startMinute, endMinute, userUid, paymentChoice, peakDeposit = 0 } = params;
+  const res = await callArmado<{ booking: Booking }>(
+    'reservaCrear',
+    { clubId: club.id, courtId: court.id, date, startMinute, endMinute, kind: 'direct', paymentChoice, peakDeposit },
+    `clubs/${club.id}/bookings`
+  );
+  // Si el jugador estaba en lista de espera de ese turno, se borra su anotación (la escribe y la borra él mismo).
   try {
-    await setDoc(doc(db, 'clubs', club.id, 'bookings', bookingId), {
-      ...booking,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    if (mpAmount > 0) {
-      const payId = makeId('pay');
-      await setDoc(doc(db, 'clubs', club.id, 'payments', payId), {
-        id: payId,
-        clubId: club.id,
-        uid: userUid,
-        clubOwnerUid: club.ownerUid,
-        payerName: userName.slice(0, 80),
-        referenceId: bookingId,
-        amount: mpAmount,
-        method: 'mercadopago',
-        kind: isDeposit ? 'booking_deposit' : 'booking_full',
-        status: 'completed',
-        createdAt: serverTimestamp(),
-      });
-    }
-
-    await dispatchNotification({
-      clubId: club.id,
-      recipientUid: userUid,
-      eventType: 'booking_confirmed',
-      title: `Reserva confirmada · ${club.name}`,
-      body: `${court.name} el ${formatDateFriendly(date, false)} a las ${formatMinutes(startMinute)} hs.`,
-      currentUserUid: userUid,
-    });
-
-    // Clean up any waitlist entry held by this user for the booked slot
-    const wlId = buildWaitlistDocId(court.id, date, startMinute, userUid);
-    const wlRef = doc(db, 'clubs', club.id, 'waitlist', wlId);
-    const wlSnap = await getDoc(wlRef);
-    if (wlSnap.exists()) {
-      await deleteDoc(wlRef);
-    }
-
-    return booking;
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
+    const wlRef = doc(db, 'clubs', club.id, 'waitlist', buildWaitlistDocId(court.id, date, startMinute, userUid));
+    if ((await getDoc(wlRef)).exists()) await deleteDoc(wlRef);
+  } catch {
+    /* la lista de espera no es crítica */
   }
+  return res.booking;
 }
 
 /** Medios de cobro en el mostrador: efectivo, transferencia, tarjeta (POS del club) o Mercado Pago marcado a mano (QR o link del club, sin integración). */
@@ -904,61 +841,14 @@ export async function cancelBooking(params: {
   booking: Booking;
   currentUid: string;
 }): Promise<{ refunded: number; notifiedWaitlistCount: number }> {
-  const { club, booking, currentUid } = params;
-  const path = `clubs/${club.id}/bookings/${booking.id}`;
-  const freeRefund = canCancelFree(club, booking.date, booking.startMinute);
-  const refundAmount = freeRefund && booking.paidAmount > 0 ? booking.paidAmount : 0;
-
-  try {
-    await updateDoc(doc(db, 'clubs', club.id, 'bookings', booking.id), {
-      status: 'cancelled',
-      paymentStatus: refundAmount > 0 ? 'refunded' : booking.paymentStatus,
-      updatedAt: serverTimestamp(),
-    });
-
-    if (refundAmount > 0) {
-      const payId = makeId('pay');
-      await setDoc(doc(db, 'clubs', club.id, 'payments', payId), {
-        id: payId,
-        clubId: club.id,
-        uid: booking.createdByUid,
-        clubOwnerUid: club.ownerUid,
-        payerName: booking.guestName || 'Jugador',
-        referenceId: booking.id,
-        amount: -refundAmount,
-        method: 'mercadopago',
-        kind: 'refund',
-        status: 'completed',
-        createdAt: serverTimestamp(),
-      });
-    }
-
-    await dispatchNotification({
-      clubId: club.id,
-      recipientUid: booking.createdByUid,
-      eventType: 'booking_cancelled',
-      title: `Reserva cancelada · ${club.name}`,
-      body:
-        refundAmount > 0
-          ? `Se canceló ${booking.courtName} (${booking.date} ${formatMinutes(booking.startMinute)}) con devolución automática.`
-          : `Se canceló ${booking.courtName} (${booking.date} ${formatMinutes(booking.startMinute)}).`,
-      currentUserUid: currentUid,
-    });
-
-    const notifiedWaitlistCount = await notifyWaitlistForFreedSlot({
-      club,
-      courtId: booking.courtId,
-      courtName: booking.courtName,
-      date: booking.date,
-      startMinute: booking.startMinute,
-      endMinute: booking.endMinute,
-      triggeredByUid: currentUid,
-    });
-
-    return { refunded: refundAmount, notifiedWaitlistCount };
-  } catch (err) {
-    handleFirestoreError(err, OperationType.UPDATE, path);
-  }
+  // T-03b: cancela el servidor (reservaCancelar): libera el candado del turno, devuelve la seña si corresponde
+  // y avisa a la lista de espera, todo del lado del servidor.
+  const { club, booking } = params;
+  return callArmado<{ refunded: number; notifiedWaitlistCount: number }>(
+    'reservaCancelar',
+    { clubId: club.id, bookingId: booking.id },
+    `clubs/${club.id}/bookings/${booking.id}`
+  );
 }
 
 export async function createCounterBooking(params: {
@@ -975,61 +865,26 @@ export async function createCounterBooking(params: {
   /** Ficha del cliente (alta rápida o buscador del mostrador). */
   clientId?: string;
 }) {
-  const { club, court, date, startMinute, endMinute, staffUid, guestName, phone, paidNow, method, clientId } = params;
-  // El teléfono (si lo hay) se guarda junto al nombre: "Nombre · 099 123 456".
-  const cleanPhone = (phone || '').trim().slice(0, 20);
-  const storedName = cleanPhone
-    ? `${guestName.trim().slice(0, 55)} · ${cleanPhone}`
-    : guestName.trim().slice(0, 78);
-  const bookingId = makeId('bk');
-  const totalPrice = calculateSlotPrice(club, date, startMinute);
-  const path = `clubs/${club.id}/bookings/${bookingId}`;
-
-  try {
-    await setDoc(doc(db, 'clubs', club.id, 'bookings', bookingId), {
-      id: bookingId,
+  // T-03b: mismo camino seguro que el jugador (reservaCrear con kind 'counter'); el servidor valida el rol.
+  const { club, court, date, startMinute, endMinute, guestName, phone, paidNow, method, clientId } = params;
+  await callArmado<{ booking: Booking }>(
+    'reservaCrear',
+    {
       clubId: club.id,
       courtId: court.id,
-      courtName: court.name,
       date,
       startMinute,
       endMinute,
-      type: 'counter',
-      status: 'confirmed',
-      createdByUid: staffUid,
-      playerUids: [],
-      guestName: storedName,
-      totalPrice,
-      paidAmount: paidNow ? totalPrice : 0,
-      paymentMethod: method === 'mercadopago' ? 'mercadopago' : 'club',
-      paymentStatus: paidNow ? 'paid' : 'pending',
-      holdExpiresAt: '',
+      kind: 'counter',
+      guestName: guestName.trim(),
+      phone: (phone || '').trim(),
+      paidNow,
+      method,
+      paymentChoice: method === 'mercadopago' ? 'mercadopago' : 'club',
       ...(clientId ? { clientId } : {}),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-
-    if (paidNow) {
-      const payId = makeId('pay');
-      await setDoc(doc(db, 'clubs', club.id, 'payments', payId), {
-        id: payId,
-        clubId: club.id,
-        uid: staffUid,
-        clubOwnerUid: club.ownerUid,
-        payerName: guestName.trim().slice(0, 80),
-        referenceId: bookingId,
-        amount: totalPrice,
-        method,
-        kind: 'booking_full',
-        rubro: 'cancha',
-        ...(clientId ? { clientId } : {}),
-        status: 'completed',
-        createdAt: serverTimestamp(),
-      });
-    }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, path);
-  }
+    },
+    `clubs/${club.id}/bookings`
+  );
 }
 
 export async function markBookingPaidAtCounter(params: {
