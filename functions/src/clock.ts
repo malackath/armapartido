@@ -154,10 +154,12 @@ export async function runClock(nowDate = new Date(), onlyClubId?: string): Promi
         const v = await processVirtuals(clubId, nowDate);
         report.virtualAnswers += v.accepted + v.declined;
       }
-      if (agentOn(clubData.agent)) {
-        report.agentOpened += (await runAgent(clubId, nowDate, 'clock')).opened.length;
-        await syncAgentDecisions(clubId, nowDate);
-        await updateLiveKpis(clubId, nowDate);
+      // Cada 5 minutos (cuidar lecturas de Firestore): con el centro de control abierto, el latido lo hace cada 5 s.
+      if (agentOn(clubData.agent) && (onlyClubId || nowDate.getMinutes() % 5 === 0)) {
+        const opened = (await runAgent(clubId, nowDate, 'clock')).opened.length;
+        report.agentOpened += opened;
+        const changed = await syncAgentDecisions(clubId, nowDate);
+        if (opened || changed || nowDate.getMinutes() % 30 === 0) await updateLiveKpis(clubId, nowDate);
       }
 
       // 3 y 4. Pedidos en espera
