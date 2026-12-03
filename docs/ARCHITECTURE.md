@@ -1,0 +1,156 @@
+# Arquitectura de Armá Partido
+
+Auditoría del 03/12/2026 sobre la rama `claude/project-thread-d9thop` (commit `45ac840`), que es la rama
+completa y la misma que está publicada en https://demo.armapartido.com (deploy Pages `0fd47bbb`, 20/11/2026).
+`main` está atrasada (15/11) y no tiene casi nada de esto.
+
+## 1. En una página
+
+```
+ iPhone (PWA jugador)        MacBook (PWA club: Mostrador / Admin)        Plataforma (dueño de Armá Partido)
+        │                                  │                                        │
+        └──────────── misma app React 19 + Vite 8 + Tailwind 4 (src/) ─────────────┘
+                     │  Firebase JS SDK 13: Auth + Firestore (onSnapshot) + Functions (callables) + Messaging
+                     ▼
+        ┌─────────────────────────── Firebase (proyecto armapartido-demo, Blaze) ───────────────────────────┐
+        │ Auth (mail/clave, Google)   Firestore (southamerica-east1)   Storage (marca de clubes)            │
+        │ Cloud Functions v2 (functions/, Node 22, región southamerica-east1, hora America/Montevideo):     │
+        │   · ~40 callables (armado, falta uno, turnos libres, resultados, invitados, pareja fija,          │
+        │     clientes, marca, billetera)                                                                    │
+        │   · reloj `armadoReloj` cada 1 minuto (vencimientos, tandas de avisos, turnos libres 9:00/14:00,  │
+        │     parejas fijas cada 10 min)                                                                     │
+        │   · disparadores: clientesAlSumarse, cuponeraBilleteraAlCambiar                                   │
+        │   · FCM (push web) desde functions/src/notify.ts                                                   │
+        └─────────────────────────────────────────────────────────────────────────────────────────────────┘
+        Cloudflare Pages: `armapartido-demo` (demo.armapartido.com + subdominios de clubes), `armapartido` (Muy pronto)
+        Resend: mails desde contacto@armapartido.com (solo en la rama 4a3ata, ver CURRENT_STATE §6)
+```
+
+- **Una sola app web** para todos los roles. El rol lo da la membresía del club (`clubs/{club}/memberships/{uid}.role`:
+  `admin`, `staff`, `cantina`, `player`) y la lista de mails de plataforma (`VITE_PLATFORM_OWNER_EMAILS`).
+  "App del jugador" y "app del club" son la misma PWA abierta en pestañas distintas (`home`, `bookings`,
+  `matchmaking`, `tournaments`, `profile` / `staff`, `cantina`, `admin`, `platform`).
+- **Tiempo real**: todo lo que se ve se lee con `onSnapshot` de Firestore (≈36 suscripciones en `src/services/`).
+  No hay WebSockets propios ni servidor de estado: Firestore es el bus de sincronización.
+- **Lógica de negocio crítica en el servidor**: armado de partidos, "Falta uno", turnos libres, resultados,
+  invitados, parejas fijas, importación, marca y billetera corren en Cloud Functions con transacciones.
+  Quedan en el cliente: reservas directas y del mostrador, cancelaciones, caja/cantina/ventas, torneos,
+  lista de espera y algunos avisos (ver §6 y CURRENT_STATE).
+- **Lógica pura compartida** en `src/lib/` (sin Firebase). Las funciones la importan por ruta relativa y esbuild la
+  empaqueta (`functions/package.json → build`). Ejemplos: `padelUtils.ts`, `planificador.ts`, `parejaFija.ts`,
+  `resultados.ts`, `caja.ts`, `clientes.ts`, `marcaColores.ts`.
+
+## 2. Tecnologías y dependencias (las que existen; no sumar otras sin DECISIONS.md)
+
+| Capa | Tecnología | Dónde |
+|---|---|---|
+| UI | React 19, Vite 8, Tailwind 4 (`@tailwindcss/vite`), `motion`, `lucide-react`, `recharts` | `package.json` |
+| PWA | `vite-plugin-pwa` 2 (Workbox, `registerType: autoUpdate`), manifiesto en `vite.config.ts`, `index.html` cambia manifiesto/ícono por club | `vite.config.ts`, `index.html`, `src/main.tsx`, `src/lib/pwa.ts` |
+| Push | Firebase Cloud Messaging web (`src/lib/fcm.ts`, `public/firebase-messaging-sw.js`), envío desde `functions/src/notify.ts` | necesita `VITE_FIREBASE_VAPID_KEY` (hoy NO está en la demo) |
+| Datos | Firestore (reglas `firestore.rules`, índices `firestore.indexes.json`) | |
+| Archivos | Firebase Storage (`storage.rules`: lectura pública, escritura solo servidor) | marca de clubes |
+| Servidor | Cloud Functions v2 (`firebase-functions` 7, `firebase-admin` 13), esbuild, Node 22 | `functions/` |
+| QR | `qrcode` (generar), `jsqr` (leer con cámara) | Tu app, cuponeras |
+| Billetera | `node-forge` (firma de pases Apple), Google Wallet REST (apagadas por variables) | `functions/src/wallet/` |
+| Mails | Resend (API HTTP) | solo rama `claude/project-thread-4a3ata` |
+| Hosting | Cloudflare Pages (estático + `_redirects` SPA) | publicado desde la Mac de Ber |
+| Pruebas | `tsx` + `node:assert` (scripts), emuladores de Firebase (`firebase-tools@15`), Playwright para verificaciones de punta a punta (`scripts/verify-*.cjs`) | |
+| Sobras del prototipo | `express` + `server.ts` (envío FCM por `/api/fcm/send`, no existe en Cloudflare), `@google/genai` (NO se usa en ningún archivo), `firebase-applet-config.json` (proyecto de AI Studio) | ver deuda técnica |
+
+## 3. Estructura de carpetas
+
+```
+src/
+  App.tsx                 enrutado por pestañas, sesión, club activo, roles
+  main.tsx                arranque + registro del service worker
+  components/             pantallas (jugador, Mostrador = StaffCounterView, Admin = ClubAdminView, Plataforma)
+    mostrador/ caja/ cantina/ clientes/ registro/ apariencia/ appclub/ ui/
+  services/               acceso a Firestore y callables (firestoreService.ts ≈2.500 líneas es el central)
+  lib/                    lógica pura reutilizada por el servidor (planificador, padelUtils, caja, clientes…)
+  types/                  padel.ts (modelo principal), caja.ts, clientes.ts  ← CONTRATO COMPARTIDO
+  demo/                   mundo de demo (demoWorld, demoHoy, demoCantina, demoClientes, demoInvitados, demoParejas) y reinicio
+functions/
+  src/index.ts            exporta todas las callables, el reloj y los disparadores
+  src/engine.ts           armado: carga de contexto, sweepClub, respondToMatch, releaseMatch
+  src/fill.ts fillRules.ts  "Falta uno": tandas, claimSeat (primero que confirma gana), cierres, recuperados
+  src/autofill.ts         "Llenar turnos libres" automático (9:00 y 14:00)
+  src/hueco.ts            "Llenar con la app" desde el Mostrador + huecoSimular (demo)
+  src/clock.ts            reloj de cada minuto
+  src/notify.ts           bandeja + push
+  src/guardia.ts resultados.ts invitados.ts parejaFija.ts sumarse.ts clientes.ts importar.ts marca.ts wallet/
+  test/                   pruebas de punta a punta contra emuladores (npm test)
+scripts/                  semilla de la demo, pruebas puras (test-*.ts), verificaciones Playwright (verify-*.cjs), herramientas
+design/                   tokens (DESIGN.md), pantallas de Stitch, marca
+public/                   íconos PWA, fotos, clubes/<slug>/ (marca y manifiesto por club), wallet/
+docs/                     esta documentación
+```
+
+## 4. Autenticación y roles
+
+- Firebase Auth con mail/clave y Google (`src/lib/firebase.ts`, `AuthScreen.tsx`). Las reglas exigen mail verificado
+  para escribir (`isEmailVerified()`).
+- Perfil global `users/{uid}` (categoría única 1–7, género, disponibilidad semanal, preferencias de avisos,
+  `avoidUids` privado) y datos privados `users/{uid}/private/*`.
+- Rol por club en `clubs/{club}/memberships/{uid}.role`. Plataforma = mails en `VITE_PLATFORM_OWNER_EMAILS`
+  (cliente) y colección `admins/{uid}` (reglas). En la demo, `plataforma@demo.armapartido.com`.
+- Demo: 6 cuentas de entrada con un toque (`DEMO_ACCOUNTS` en `src/demo/demoWorld.ts`) con una clave compartida que
+  queda visible en el bundle (`VITE_DEMO_PASSWORD`). Son cuentas descartables.
+- Las callables validan rol en el servidor (`requireStaff`, `requireAdmin`, etc. en `functions/src/index.ts`).
+
+## 5. Flujo del "agente" de partidos (lo que hoy hace de IA)
+
+No hay modelo de lenguaje. El "agente" es un motor determinista de búsqueda y puntaje que corre en el servidor:
+
+1. **Pedidos** (`matchRequests`): el jugador dice cuándo puede jugar (semanal o del día). `armadoCrearPedido`
+   lo guarda y `sweepClub` busca armar partidos de 4.
+2. **Planificador** (`src/lib/planificador.ts`): `bestMatch`/`planDay` puntúan combinaciones por días sin jugar,
+   partidos de la semana, urgencia, faltas, escasez, misma categoría, caras repetidas, amigos, "prefiero no" y
+   rechazos por hora (`PESOS`). Mira 12 candidatos y elige el que deja armar más partidos después (`quickCount`).
+   Equipos parejos por categoría (`bestTeams`).
+3. **Árbitro transaccional** (`engine.ts → commitCandidate`): en una transacción del servidor verifica que los
+   pedidos sigan libres, que la cancha no esté ocupada y que nadie esté en dos lugares (`busyUidsAt`); crea la
+   reserva `held` + la propuesta `proposedMatches` y avisa.
+4. **Respuestas** (`armadoResponder`): cuando aceptan los 4, la reserva pasa a `confirmed`. Si alguien rechaza o
+   no contesta, se abre un "Falta uno" (`fillSearches`).
+5. **Falta uno / turno libre** (`fill.ts`): avisa por tandas (6 por lugar, `WAVE_SIZE_PER_SEAT`), respeta silencio
+   nocturno 23–8, tope semanal por jugador, categoría ±N del club (`fillMaxGap`), género en mixtos, "prefiero no".
+   `claimSeat` (transacción) = "el primero que confirma gana". Suplentes de guardia entran antes de la 1ra tanda.
+6. **Turnos libres automáticos** (`autofill.ts`): a las 9:00 y 14:00 revisa hoy y mañana en las franjas que el club
+   eligió; si hay ≥ 6 candidatos abre una búsqueda que no retiene la cancha hasta que entra el cuarto.
+7. **Reloj** (`clock.ts`, cada minuto): vence propuestas, suelta canchas retenidas, manda tandas, cierra
+   búsquedas, cuenta turnos recuperados (`recoveries`), corre turnos libres y parejas fijas.
+
+Detalle, límites y plan para la demo: `docs/AI_AGENT.md`.
+
+## 6. Dónde se escriben las reservas (importante para "sin duplicaciones")
+
+| Camino | Quién escribe | Control de choque |
+|---|---|---|
+| Partido armado (`sweepClub`) | servidor, transacción | sí: lee la cancha y los jugadores dentro de la transacción |
+| Falta uno / turno libre (`claimSeat`, `openFreeSlot`) | servidor, transacción | sí |
+| Reserva directa del jugador (`createDirectBooking`) | **cliente**, `setDoc` con id aleatorio | **no**: dos personas pueden reservar la misma cancha y hora |
+| Reserva del Mostrador (`createCounterBooking`) | **cliente** | **no** |
+| Turno fijo (`fixedBookings`) | cliente | no (se materializa en la grilla) |
+
+Las reglas de Firestore no pueden comprobar choques entre documentos. La demo además usa reglas abiertas
+(cualquier usuario con sesión lee y escribe todo; ver CURRENT_STATE §5). La propuesta para la demo es un candado por
+turno (`slotLocks`) escrito en transacción por todos los caminos (API_CONTRACTS §3, TASK_BOARD T-03).
+
+## 7. Entornos
+
+| Entorno | Firebase | Web | Estado |
+|---|---|---|---|
+| Local | emuladores (`demo-armapartido`): auth, firestore, functions, storage | `npm run dev:demo` (Vite 5173) | funciona |
+| Demo | `armapartido-demo` (Blaze, southamerica-east1) | Cloudflare Pages `armapartido-demo` → demo.armapartido.com, `<club>.armapartido.com` | publicada 20/11 desde d9thop |
+| Producción | **no existe todavía** (pendiente "Firebase propio de Ber") | — | — |
+
+La demo comercial nueva vive en el mismo proyecto `armapartido-demo` pero en un club propio y aislado
+(ver DEMO_PLAN §2). Producción real será otro proyecto Firebase cuando haya club piloto.
+
+## 8. Publicación (siempre con orden escrita de Ber en el hilo del trabajo)
+
+- App: desde la Mac, carpeta `Paddle.URU/demo-build` en la rama completa, con `bash Paddle.URU/docs/publicar-demo.sh <rama>`
+  (se niega si la rama no contiene el último commit publicado). Registro en `Paddle.URU/docs/demo-publicaciones.md`.
+- Funciones: `npx firebase-tools@15 deploy --only functions --project armapartido-demo` (desde `demo-build`).
+- Reglas de la demo: `Paddle.URU/docs/firestore-demo.rules` (NO las del repo). Índices: `firestore-demo.indexes.json`.
+- Ningún agente publica sin la orden escrita de Ber en el hilo/PR del trabajo.

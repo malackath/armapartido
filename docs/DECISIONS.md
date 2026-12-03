@@ -1,0 +1,69 @@
+# Decisiones
+
+Formato: id · fecha · quién decidió · estado. "Recomendada por defecto" = Ber no contestó todavía y se aplica la
+recomendada (regla de Ber); Ber puede cambiarla y se actualiza acá.
+
+## Producto y negocio (las decide Ber)
+
+### D-01 · 03/12/2026 · recomendada por defecto, espera a Ber
+**La "IA" de la demo es el motor propio de Armá Partido, sin modelo de lenguaje pago.**
+Explicaciones con plantillas en español armadas con los números reales de cada decisión.
+Alternativa: sumar Gemini o Claude solo para redactar las explicaciones (costo por uso, clave nueva, dependencia
+externa). Se puede agregar después sin cambiar nada de lo que se construya.
+
+### D-02 · 03/12/2026 · recomendada por defecto, espera a Ber
+**La demo comercial usa un club nuevo y aislado, "Club Rambla Pádel" (ficticio), en la misma base de demo.**
+No se toca Los Jacarandás (lo usan los prospectos y las presentaciones). El nombre se puede cambiar sin costo.
+
+### D-03 · 03/12/2026 · recomendada por defecto, espera a Ber
+**El jugador de Ber es una cuenta nueva solo de demo, categoría 5ta, que Ber usa en su iPhone.**
+No usa el mail personal de Ber (así se puede reiniciar sin tocar su cuenta real). 5ta es la categoría con más
+compañeros posibles en los 150 jugadores.
+
+### D-04 · 03/12/2026 · recomendada por defecto, espera a Ber
+**Los jugadores virtuales aceptan alrededor del 65 %, 10 % no contesta, y responden entre 10 y 60 segundos** en la
+velocidad de demo. Configurable en el centro de control.
+
+### D-05 · 03/12/2026 · recomendada por defecto, espera a Ber
+**"Ingresos recuperados" en el panel cuenta solo turnos y lugares que estaban vacíos y llenó la app, a precio de
+lista** (la misma regla del informe del mes ya aprobado). No se suman descuentos ni estimaciones.
+
+## Técnicas (decididas por Claude Code; cualquiera de los dos agentes puede proponer cambio con PR)
+
+### T-D01 · 03/12/2026 · Sin cambiar el stack
+React/Vite/Tailwind + Firebase (Auth, Firestore, Functions, FCM, Storage) + Cloudflare Pages. No se agrega Cloud
+Tasks, Pub/Sub nuevo, Redis, WebSockets, LLM ni librerías de UI. `@google/genai` no se usa y no se debe empezar a usar.
+
+### T-D02 · 03/12/2026 · Demo en el mismo proyecto Firebase, aislada por club + variable
+`club.isDemo` y `DEMO_ENV=1` en las funciones. Producción será otro proyecto sin esa variable.
+
+### T-D03 · 03/12/2026 · Acelerar = comprimir plazos, no mover el reloj global
+Ver AI_AGENT §5. Mover `Date` en todo el sistema es riesgoso (R-06). Saltos de "hora de la demo" quedan para P2.
+
+### T-D04 · 03/12/2026 · Candado por turno para evitar duplicados
+`slotLocks/{court}_{date}_{start}` con `tx.create()` en todas las reservas del servidor; las reservas del jugador y
+del mostrador pasan a una callable. Las firmas de `firestoreService.ts` no cambian para las pantallas.
+
+### T-D05 · 03/12/2026 · Respuestas virtuales por "latido" y reloj
+`demoLatido` desde el centro de control cada 5 s + reloj de cada minuto como respaldo. Sin servicios nuevos.
+
+### T-D06 · 03/12/2026 · Indicadores calculados en el servidor
+`kpis/live` escrito por el servidor con lógica pura probada (`src/lib/indicadores.ts`), para que la Mac lea un solo
+documento en vez de cientos y todos vean el mismo número.
+
+### T-D07 · 03/12/2026 · Integración por rama `demo/integracion`
+Sale de `claude/project-thread-d9thop`. Cada agente trabaja en sus ramas y une por PR a `demo/integracion`. Nada a
+`main` sin OK de Ber. Detalle en AGENTS.md §5.
+
+### T-D08 · 03/12/2026 · Primera ejecución solo documentación
+Esta entrega no cambia código de la app ni de las funciones. Se dejó `functions/.env.local` con
+`SIN_DISPARADORES=1` solo en la máquina de la nube para correr las pruebas (archivo ignorado por git).
+
+## Decisiones anteriores que siguen vigentes (resumen; detalle en CLAUDE.md y project files)
+- Categoría 1ra a 7ma, sin decimales en la UI; "cancha", nunca "pista"; sin afiliaciones FIP/AAP.
+- Reserva gratis y se paga en el club; Mercado Pago opcional por club (hoy simulado).
+- Avisos: push y mail, no WhatsApp.
+- Algoritmo: decisiones 4.1–4.7 del 17/11 (app sugiere categoría y club confirma; resultados con confirmación 48 h;
+  retener cancha con 2 de 4; suplente de guardia; modo invitados; "prefiero no" privado).
+- Publicar en la demo solo con orden escrita de Ber en el hilo del trabajo, desde la rama completa, un hilo a la vez.
+- No borrar: lo que sobra va a `_a_borrar/`.

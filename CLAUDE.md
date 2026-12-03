@@ -3,6 +3,16 @@
 SaaS para clubes de pádel en Uruguay Marca: **Armá Partido** (armapartido.com).
 Cada club tiene su app marca blanca sobre una sola plataforma multi-club. Jugador con cuenta y categoría (1ra a 7ma) únicas.
 
+## Trabajo coordinado con Codex (desde 03/12/2026) — leer antes de tocar código
+- Documentación compartida en `docs/`: ARCHITECTURE, CURRENT_STATE, DEMO_PLAN, AI_AGENT, API_CONTRACTS, DATA_MODEL, TASK_BOARD, HANDOFF, DECISIONS, DEMO_SCRIPT. Codex lee `AGENTS.md`.
+- Al empezar: leer la última entrada de `docs/HANDOFF.md` y las tareas **CC** de `docs/TASK_BOARD.md`. Al terminar: entrada nueva arriba en HANDOFF.
+- Dueños por zona (AGENTS.md §4): Claude Code = pantallas y cliente (`src/components`, `src/services`, `App.tsx`, `index.html`, `vite.config.ts`, `public`), demo vieja `src/demo/*.ts`, reglas e índices, `scripts/verify-*.cjs`, publicación desde la Mac. Codex = `functions/src` (salvo wallet y marca), `functions/test`, motor (`planificador.ts`, armado en `padelUtils.ts`, `simulador.ts`), `src/demo/escenarios/`, `src/types/demo.ts`. No editar archivos del otro sin acordarlo en HANDOFF.
+- Ramas: integración en `demo/integracion` (sale de `claude/project-thread-d9thop`); Claude Code en `claude/...`, Codex en `codex/T-xx-...`; PR a `demo/integracion`, merge sin rebase. Nada a `main` sin OK de Ber.
+- Contratos (tipos, colecciones, callables): solo cambios compatibles, documentados en API_CONTRACTS + DECISIONS + HANDOFF en el mismo PR.
+- Demo comercial: el motor, las reservas, los avisos y la sincronización son reales; solo la decisión de los jugadores virtuales `demo-v*` se simula y se etiqueta "Virtual".
+- Antes de construir una pantalla nueva o cambiar un diseño: vista previa para Ber.
+- Estado verificado al 03/12: lint, tsc de funciones y build OK; `cd functions && npm test` 118/118; `scripts/test-caja.ts` falla 1 por id viejo (T-00). En la nube hace falta `functions/.env.local` con `SIN_DISPARADORES=1`.
+
 ## Origen
 - Prototipo generado en Google AI Studio (React 19 + Vite + Tailwind 4 + Firebase Auth/Firestore + Express `server.ts` para FCM).
 - Diseño: Stitch. `design/DESIGN.md` (tokens), `design/mobile/` (5 pantallas jugador), `design/torneo/` (cuadro).
