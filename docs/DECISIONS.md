@@ -11,7 +11,7 @@ Explicaciones con plantillas en español armadas con los números reales de cada
 Alternativa: sumar Gemini o Claude solo para redactar las explicaciones (costo por uso, clave nueva, dependencia
 externa). Se puede agregar después sin cambiar nada de lo que se construya.
 
-### D-02 · 03/12/2026 · recomendada por defecto, espera a Ber
+### D-02 · 03/12/2026 · CONFIRMADA por Ber (tarjeta, 03/12 01:24 UY)
 **La demo comercial usa un club nuevo y aislado, "Club Rambla Pádel" (ficticio), en la misma base de demo.**
 No se toca Los Jacarandás (lo usan los prospectos y las presentaciones). El nombre se puede cambiar sin costo.
 
