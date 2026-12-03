@@ -13,6 +13,111 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-03 07:50 (UY) · Claude Code · rama `claude/project-thread-lkrs28` · PR hacia `demo/integracion` (sin fusionar)
+
+Pedido de Ber: verificar en emuladores locales que una reserva y una cancelación del jugador aparezcan en la
+computadora del club, y al revés, sin duplicar turnos, en el Club Rambla Pádel, con dos sesiones independientes.
+
+**Hecho:**
+- Corrido en la nube de Claude (emuladores propios, puertos por defecto, **nada en la Mac de Ber**), sobre
+  `demo/integracion` @ `8718892`. Demo sembrada (`seed-demo.ts`) y escenario Rambla `base` cargado con
+  `H.loadScenario` (la misma función que usa la callable `demoEscenarioCargar`).
+- **Arreglo (cliente, `src/App.tsx`):** el Mostrador de Rambla salía **en blanco** para el encargado (Diego). Causa:
+  la lista de miembros solo trae los `isDiscoverable: true` y el escenario Rambla (zona Codex,
+  `src/demo/escenarios/rambla.ts:164`) deja al staff y a la dueña en `false`; sin su ficha la app no sabía que Diego
+  era `staff` y no mostraba nada. La dueña sí entraba porque se la reconoce por `ownerUid`. Ahora la app lee además
+  la ficha propia (`clubs/{club}/memberships/{uid}`, `get` ya permitido por las reglas) y la usa si no está en la
+  lista. Sirve también en producción: un encargado que se oculta de la búsqueda no pierde el Mostrador. No se tocó el
+  escenario de Codex. Prueba sin el arreglo (mismo escenario): `<main …></main>` vacío; con el arreglo: "Canchas de hoy".
+- **Prueba nueva `scripts/verify-sync-rambla.cjs`:** dos navegadores separados (cada uno con su sesión): la
+  computadora del club (Diego, Mostrador, 1440 px) y el celular del jugador (Martín, Reservar, 390 px). Pasado mañana,
+  turno de las 20:00. A) jugador reserva → aparece en el Mostrador sin recargar; B) jugador cancela → se libera;
+  C) el club carga a mano → "Ocupada" en el celular; D) el club cancela → libre en el celular; E) jugador y club piden
+  el mismo turno a la vez por las callables reales → entra uno solo. En cada paso mira la base del emulador (una sola
+  reserva viva, `slotLocks` apuntando a esa reserva y liberado al cancelar) y que el otro lado rechace el duplicado
+  ("Ese turno se acaba de ocupar."). Registra todas las llamadas a funciones de los dos navegadores y lee el canal de
+  escritura de Firestore: ningún navegador escribe `bookings` ni `slotLocks`.
+
+**Pruebas:** `npm run lint` → OK · `npx vite build` → OK ·
+`node scripts/verify-sync-rambla.cjs http://127.0.0.1:5173 <carpeta>` → **37 OK, 0 fallas**. Salida real:
+
+```
+Día de prueba: 2026-12-05 (Sáb 5). Turno: 20:00.
+OK    la computadora del club abre el Mostrador de Club Rambla Pádel
+Antes: Mostrador Sáb 5 = 0 turnos ocupados; reservas vivas en Cancha 1 20:00 = 0
+OK    Cancha 1 20:00 arranca libre
+
+A. El jugador reserva Cancha 1 20:00 desde el celular
+OK    el celular muestra "Reserva confirmada" (1039 ms)
+OK    el Mostrador pasa de 0 a 1 turnos en Sáb 5 sin recargar (4 ms)
+OK    la grilla del Mostrador muestra la reserva a nombre de Martín
+OK    una sola reserva viva en la base para Cancha 1 20:00 (hay 1)
+OK    tipo "direct" (del jugador): {"id":"bk_1796294731755_cdh5i","status":"confirmed","kind":"direct","createdByUid":"nnHQYUXWCqEVeOu9YSwRHmu7Wrrq","guestName":"Martín Silva"}
+OK    candado del turno apunta a esa reserva: {"bookingId":"bk_1796294731755_cdh5i","status":"confirmed","by":"player"}
+OK    en "Nueva reserva" del club, Cancha 1 20:00 a 21:30 (ocupado) aparece deshabilitado
+OK    reservaCrear del club sobre el mismo turno es rechazada: ALREADY_EXISTS "Ese turno se acaba de ocupar."
+OK    sigue habiendo una sola reserva viva (sin duplicar)
+
+B. El jugador cancela desde Mis reservas
+OK    la reserva de las 20:00 está en Mis reservas del celular
+OK    el celular muestra "Reserva cancelada" (271 ms)
+OK    el Mostrador vuelve a 0 turnos en Sáb 5 sin recargar (4 ms)
+OK    la reserva bk_1796294731755_cdh5i quedó "cancelled" y no hay otra viva
+OK    el candado del turno se liberó
+
+C. El club carga una reserva a mano en Cancha 2 20:00
+OK    el Mostrador muestra "Reserva cargada" (1062 ms)
+OK    el celular muestra Cancha 2 20:00 "Ocupada" sin recargar (5 ms)
+OK    una sola reserva viva, tipo "counter": [{"id":"bk_1796294739787_fco7h","status":"confirmed","kind":"counter","createdByUid":"zEV5qYqn7XQ0ftGETYW58Ew29dSK","guestName":"Pedro Sincro · 099 555 123"}]
+OK    candado del turno apunta a esa reserva: {"bookingId":"bk_1796294739787_fco7h","status":"confirmed","by":"counter"}
+OK    reservaCrear del jugador sobre ese turno es rechazada: ALREADY_EXISTS "Ese turno se acaba de ocupar."
+OK    sigue habiendo una sola reserva viva (sin duplicar)
+
+D. El club cancela esa reserva desde el Mostrador
+OK    el Mostrador muestra "Reserva cancelada" (1061 ms)
+OK    el celular vuelve a mostrar Cancha 2 20:00 libre sin recargar (4 ms): "20:00 $ 2.400"
+OK    la reserva bk_1796294739787_fco7h quedó "cancelled" y no hay otra viva
+OK    el candado del turno se liberó
+
+E. Jugador y club piden Cancha 3 20:00 al mismo tiempo (callables reales)
+OK    entra uno solo (jugador 409, club 200 "Ese turno se acaba de ocupar.")
+OK    una sola reserva viva en la base (hay 1)
+OK    el ganador se ve en las dos pantallas: celular "20:00 Ocupada" y Mostrador 1 turnos (9 ms)
+OK    reservaCancelar de la reserva ganadora: 200
+OK    y se libera en las dos pantallas (53 ms)
+
+Camino de las escrituras
+Llamadas a funciones desde los navegadores: ["celular→reservaCrear","club→huecoVistaPrevia","celular→reservaCancelar","club→huecoVistaPrevia","club→reservaCrear","club→reservaCancelar"]
+OK    el celular reservó por reservaCrear
+OK    el celular canceló por reservaCancelar
+OK    el club cargó por reservaCrear
+OK    el club canceló por reservaCancelar
+Escrituras directas a Firestore desde los navegadores (todas): ["club:clubs/rambla_padel/clients/…"]
+OK    ningún navegador escribió bookings ni slotLocks directo
+OK    sin errores de página
+
+37 OK, 0 fallas
+```
+
+(La única escritura directa del club es `clients/…`: la ficha nueva "Pedro Sincro" que crea el buscador de clientes
+antes de reservar; no es una reserva.) Capturas 390 y 1440 px y la salida: project files
+`informes/sync-jugador-club-2026-12-03/`.
+
+**Contratos que cambiaron:** ninguno.
+
+**Quedó a medias / riesgos:**
+- Los emuladores corren **sin reglas de Firestore** (firebase.json no las declara: "default to allowing all"). La
+  prueba demuestra que la app escribe reservas solo por `reservaCrear`/`reservaCancelar`, no que las reglas impidan
+  escribirlas directo; eso es T-15 (otro hilo).
+- Observado, sin confirmar ni arreglar: con el Mostrador mirando otro día y la hora corrida con "Ver más tarde", tocar
+  la tarjeta de una cancha arriba abrió "Nueva reserva" con fecha de **hoy** (21:30) en vez del día mirado. Revisar.
+- Codex: conviene que el escenario Rambla deje `isDiscoverable: true` al staff, o dejarlo así (la app ya no depende).
+
+**Siguiente para el otro agente:** Codex: revisar el punto de `isDiscoverable` del escenario. Claude Code: sumar
+`verify-sync-rambla.cjs` a la lista de pruebas de la demo; mirar el punto de la tarjeta de cancha con otro día.
+
+---
+
 ## 2026-12-03 05:00 (UY) · Claude Code · rama `demo/integracion` · sin PR (commits directos a la integración)
 
 Codex llegó al límite; Claude Code tomó sus tareas P0/P1 de la demo (pedido de Ber del 03/12). Resumen del estado en

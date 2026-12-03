@@ -5,6 +5,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db, DEMO_MODE, logoutUser, testFirestoreConnection } from './lib/firebase';
 import { readDemoUids, resetDemoWorld } from './demo/resetDemo';
 import { RegistroFlow } from './components/registro/RegistroFlow';
@@ -412,9 +413,22 @@ export default function App() {
     };
   }, [authUser, activeClub, isPlatformOwner]);
 
+  // La lista de miembros solo trae a los "visibles" (isDiscoverable). El encargado o la dueña que no aparecen en la
+  // búsqueda de jugadores (por ejemplo, el staff del Club Rambla) igual tienen que tener su rol: se lee su propia ficha.
+  const [ownMembership, setOwnMembership] = useState<ClubMembership | null>(null);
+  useEffect(() => {
+    setOwnMembership(null);
+    if (!authUser || !activeClub) return;
+    return onSnapshot(
+      doc(db, 'clubs', activeClub.id, 'memberships', authUser.uid),
+      (snap) => setOwnMembership(snap.exists() ? (snap.data() as ClubMembership) : null),
+      () => setOwnMembership(null)
+    );
+  }, [authUser, activeClub?.id]);
+
   const currentMembership = useMemo(
-    () => memberships.find((m) => m.uid === authUser?.uid),
-    [memberships, authUser]
+    () => memberships.find((m) => m.uid === authUser?.uid) ?? ownMembership ?? undefined,
+    [memberships, authUser, ownMembership]
   );
 
   // Registro: si al terminar no pudo sumarse al club (mail sin confirmar), lo reintenta al volver a entrar.
