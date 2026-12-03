@@ -25,7 +25,7 @@ estado acá en su propio PR y anota en HANDOFF.md. Una tarea = una rama = un PR 
 | T-14 | PWA "app del club" para la Mac: manifiesto con `start_url=/?tab=staff` y nombre "Armá Partido Club" | CC | P1 | — | pendiente |
 | T-15 | Reglas de la demo: pasar de "todo abierto" a las reglas del repo + excepciones demo (archivo en la Mac) | CC | P1 | T-05 | pendiente |
 | T-16 | Pruebas de emulador `agente.emulator.mjs` (AG1–AG5), `demo.emulator.mjs` (DV1–DV4), `reservas.emulator.mjs` (RC1–RC4), sumadas a `run-all.sh` | CX | P0 | T-03, T-08, T-09 | pendiente |
-| T-17 | Pantalla Centro de control (wireframe → OK de Ber → construir) | CC | P0 | T-13 | pendiente |
+| T-17 | Pantalla Centro de control (wireframe → OK de Ber → construir) | CC | P0 | T-13 | vista previa APROBADA por Ber 03/12 (project files informes/auditoria-2026-12-03/centro-de-control/); construir cuando esté T-13 |
 | T-18 | Admin → "Decisiones de la IA" (lista + detalle con explicación) | CC | P0 | T-07 | pendiente |
 | T-19 | Admin → "Panel en vivo" (indicadores) | CC | P1 | T-10 | pendiente |
 | T-22 | Etiquetas "Virtual" y "Vos" en Mostrador, Armar partido, Falta uno y centro de control | CC | P1 | T-06 | pendiente |
