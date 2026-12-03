@@ -13,6 +13,32 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-03 02:25 (UY) · Codex · rama `codex/T-03-reservas-seguras` · PR #4
+
+**Hecho:** T-03 implementada: `functions/src/reservas.ts` centraliza `slotLocks`, `reservarConCandado()` y la
+cancelación/liberación transaccional. Armado, Falta uno, turnos libres, reloj e importación de turnos fijos usan el
+mismo mecanismo. Se agregaron las callables `reservaCrear`/`reservaCancelar`, control de solapamiento de cancha y
+`busyUidsAt` para reservas/partidos de jugadores. RC1–RC6 incluyen 50 intentos concurrentes por los cuatro orígenes
+que deben dejar exactamente una reserva viva. No se tocaron componentes ni servicios del cliente.
+
+**Pruebas:** `npm run lint` → OK · `cd functions && npm run typecheck` → OK ·
+`cd functions && npm run build` → OK · `npx vite build` → OK (aviso conocido de chunk grande) · pruebas puras de
+planificador, simulador, resultados, pareja fija, parejas demo, sumarse y clientes → OK · `test-caja` → 7 OK y la
+falla conocida T-00 (`demo_rec_7`/`demo_rec_9`) · `cd functions && npm test` → **NO EJECUTÓ LOS CASOS**: Firebase
+se detuvo en `java -version` porque el entorno no tiene Java. RC1–RC6 no se declaran aprobadas.
+
+**Contratos que cambiaron:** [API_CONTRACTS §2.2, §2.3 y §2.7](API_CONTRACTS.md),
+[DATA_MODEL §4](DATA_MODEL.md) y DECISIONS T-D13.
+
+**Quedó a medias / riesgos:** antes de integrar hay que correr las 118 pruebas previas + RC1–RC6 en un entorno con
+Java. El cliente todavía escribe reservas por Firestore hasta T-03b; las callables y el servidor seguro ya están.
+No hubo deploy, merge ni cambios en Firebase/Cloudflare/WhatsApp.
+
+**Siguiente para el otro agente:** T-03b: conectar `createDirectBooking`, `createCounterBooking` y `cancelBooking`
+con las callables, conservar firmas y mostrar “Ese turno se acaba de ocupar”.
+
+---
+
 ## 2026-12-03 02:00 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR #3
 
 **Hecho:** con la frase de Ber, P-01 a P-03 de DOMINIOS.md: `rambla.armapartido.com` y `club-demo.armapartido.com`

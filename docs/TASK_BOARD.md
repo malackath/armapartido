@@ -10,7 +10,7 @@ estado acá en su propio PR y anota en HANDOFF.md. Una tarea = una rama = un PR 
 | T-00 | Arreglar `scripts/test-caja.ts` (busca `demo_rec_7`, el anulado es `demo_rec_9`; mejor buscar por `status`) | CX | P1 | — | pendiente |
 | T-01 | Crear `demo/integracion` desde d9thop y unir `4a3ata` (mails, funciones ya publicadas) y `a0m9wx` (contraste); resolver conflictos | CC | P0 | — | **hecho 03/12** (lint, tsc, build OK; 118/118) |
 | T-02 | Funciones de demo y `huecoSimular` solo con `DEMO_ENV=1` + `club.isDemo`; actuar por ficticios solo staff/plataforma en clubes demo | CX | P0 | T-05 | pendiente |
-| T-03 | **PRIMERO (Ber 03/12)** Candado `slotLocks` + `reservarConCandado()` con `busyUidsAt` (choques de disponibilidad) en todos los caminos del servidor + callables `reservaCrear`/`reservaCancelar` | CX | P0 | T-01 | **en curso (`codex/T-03-reservas-seguras`)**; RC1–RC6 agregadas, emulador pendiente por falta de Java |
+| T-03 | **PRIMERO (Ber 03/12)** Candado `slotLocks` + `reservarConCandado()` con `busyUidsAt` (choques de disponibilidad) en todos los caminos del servidor + callables `reservaCrear`/`reservaCancelar` | CX | P0 | T-01 | **en PR #4**; RC1–RC6 agregadas, emulador pendiente por falta de Java |
 | T-03b | `createDirectBooking`/`createCounterBooking`/`cancelBooking` llaman a las callables (misma firma) + mensaje "Ese turno se acaba de ocupar" | CC | P0 | T-03 | pendiente |
 | T-04 | `npm run check` = lint app + tsc funciones + build + pruebas puras; plantilla de PR con checklist | CC | P0 | T-01 | pendiente |
 | T-05 | Tipos `src/types/demo.ts` (AgentDecision, SlotLock, AgentConfig, DemoConfig, VirtualProfile, LiveKpis) + campos opcionales en `Club` | CX | P0 | T-01 | pendiente |
