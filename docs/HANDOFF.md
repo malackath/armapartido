@@ -13,6 +13,44 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-03 06:45 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR a `demo/integracion` (sin unir)
+
+T-14/T-33: dos instalaciones separadas sobre el mismo motor y los mismos datos (pedido de Ber del 03/12, "sin publicar nada").
+
+**Hecho:**
+- `public/clubes/rambla/` (jugador): "Rambla · Armá Partido", corto "Rambla", ícono RP sobre #0a5761 con "ARMÁ PARTIDO";
+  `id` y `start_url` `/?club=rambla`, `scope` `/` → entra a Inicio.
+- `public/clubes/clubdemo/` (compu del club): "Armá Partido Club", corto "AP Club", ícono AP sobre #172123 con "CLUB";
+  `id` y `start_url` `/?tab=staff`, `scope` `/` → entra al Mostrador.
+- Selección del manifiesto: `index.html` usa la clave sin alias (club-demo → `clubdemo`) para manifiesto, ícono del iPhone
+  y nombre bajo el ícono; el club sigue siendo Rambla (`clubdemo` → `rambla`). `appKeyFrom`/`currentAppKey` en
+  `src/lib/appDelClub.ts`; `App.tsx` pone de título "Armá Partido Club" en club-demo.
+- Instalar no da permisos: si la cuenta no tiene el rol de la pantalla pedida (`staff`, `admin`, `control`, `cantina`,
+  `platform`), vuelve a Inicio (antes quedaba en blanco). Los permisos siguen en las reglas.
+- Arreglo encontrado al probar: el encargado (Diego) no podía abrir el Mostrador de Rambla porque su membresía tiene
+  `isDiscoverable: false` y la app solo leía las visibles. Ahora `subscribeMyMembership` lee la propia aparte. No se
+  tocó `rambla.ts` (zona Codex).
+- Con una pantalla en la dirección (`?tab=`), el "Entrar como…" de la demo ya no la pisa con su pantalla por defecto.
+
+**Pruebas:** `npm run lint` OK · `npx vite build` OK · `node scripts/verify-instalaciones.cjs http://127.0.0.1:5173
+<carpeta>` con emuladores y escenario base → 14 OK, 0 fallas (manifiesto, id, start_url, scope, nombre e íconos de
+las dos; jugador entra a Inicio en 390 px; dueña y encargado entran al Mostrador en 1440 px; jugador en la app del
+club vuelve a Inicio; Los Jacarandás y Padel Club con su manifiesto de siempre). Simula los dominios desviando
+*.armapartido.com al servidor local. **No es una prueba en iPhone real** (ventana de 390 px con agente de Safari) ni
+de instalación real. Capturas: project files informes/instalaciones-2026-12-03/.
+
+**Publicación de la mañana (para que nadie la repita a ciegas):** a las 06:15 se arrancó la publicación desde la Mac y
+se frenó a las 06:22. Quedaron publicadas en `armapartido-demo` las funciones nuevas (agenteRevisar, demo*,
+demoWhatsapp, whatsappCodigo) con `DEMO_ENV=1`; Pages NO (sigue 45ac840) y el club Rambla NO se cargó. Ber decidió
+dejar las funciones así. La carpeta de publicar en la Mac es `~/Projects/armapartido/demo-build`.
+
+**No se tocó:** `functions/package-lock.json`, `dev-dist/sw.js` (cambio local del build), Los Jacarandás, Padel Club.
+
+**Siguiente:** Ber aprueba los íconos (vista previa en project files) y publica con orden escrita (T-25); probar
+instalar en el iPhone y la Mac reales.
+
+---
+
 ## 2026-12-03 05:00 (UY) · Claude Code · rama `demo/integracion` · sin PR (commits directos a la integración)
 
 Codex llegó al límite; Claude Code tomó sus tareas P0/P1 de la demo (pedido de Ber del 03/12). Resumen del estado en
