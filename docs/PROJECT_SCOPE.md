@@ -19,6 +19,29 @@ Decisión de Ber, 03/12/2026: conservar la agenda odontológica como desarrollo 
 - Base/clave locales en `.consulta-data/`, nunca en este repositorio ni en Git. No reutilizar sus usuarios, claves, contactos ni copias en la demo de pádel.
 - La app instalada “Consulta · Agenda de pacientes” no es la app “Armá Partido Club”. El manifiesto específico del club sigue siendo T-14/T-33 y pertenece a Claude Code.
 
+## Dos instalaciones de Armá Partido (requisito confirmado por Ber)
+
+| Instalación | Quién la usa | Pantalla de entrada y funciones |
+|---|---|---|
+| Teléfono · app del jugador | Jugador | Inicio, recibir invitaciones, Me sumo/No puedo, reservar, próximos partidos y perfil |
+| Escritorio · Armá Partido Club | Dueño/encargado | Mostrador/canchas, reservas, centro de control, decisiones e indicadores |
+
+Son dos instalaciones reconocibles, con nombre/ícono y entrada adecuados, sobre la misma aplicación y servidor
+del entorno correspondiente. No son dos bases ni dos motores: una aceptación en el teléfono debe reflejarse en
+la computadora y viceversa. La instalación no concede permisos: los roles se comprueban en el servidor.
+
+Estado contrastado: la PWA del jugador existe en `vite.config.ts` y `src/App.tsx` ya acepta las pestañas de jugador
+y club. T-14/T-33 aún deben completar y comprobar la instalación de escritorio con entrada `/?tab=staff` y nombre
+“Armá Partido Club”, sin reemplazar la instalación del jugador. La separación de direcciones jugador/club sigue
+D-10; no se hacen cambios de DNS en esta tarea. La aceptación exige ambas apps abiertas simultáneamente y un
+turno que cambie en las dos al confirmar/cancelar, sin duplicaciones.
+
+**Discrepancia de instalación a resolver por Claude Code:** al abrir Rambla, `index.html` selecciona
+`/clubes/rambla/manifest.webmanifest`, pero esa carpeta/manifiesto no está en `public/clubes/` de la integración
+auditada. Por eso no se declara instalada ni validada la app específica de Rambla en el teléfono o escritorio.
+T-14/T-33 deben asegurar manifiestos e íconos existentes para ambas entradas, sin tocar los de Los Jacarandás
+ni Club del Parque. No se inventa una validación exitosa ni se modifica esa zona del cliente en esta tarea.
+
 ## Estado de Armá Partido comprobado al retomar
 
 - PR #4 de reservas seguras integrado (GitHub indica `mergedAt: 2026-12-03T06:03:14Z`). No lo fusionó esta sesión.

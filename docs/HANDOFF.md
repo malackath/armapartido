@@ -13,7 +13,7 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
-## 2026-12-03 06:10 (UY) · Codex · rama `codex/T-38-separacion-proyectos` · sin PR todavía
+## 2026-12-03 06:10 (UY) · Codex · rama `codex/T-38-separacion-proyectos` · PR #5
 
 **Hecho:** por pedido de Ber, separación explícita de productos en `docs/PROJECT_SCOPE.md` y AGENTS.md.
 Consulta queda en su carpeta/repo local propios (`Agenda Pacientes`, rama `desarrollo`, commit `08203fc`), con
@@ -23,6 +23,12 @@ a Armá Partido. Este trabajo vuelve a centrarse en la demo comercial de pádel.
 Referencias remotas actualizadas y base vigente `origin/demo/integracion` @ `4e1ab44`. PR #4 verificado como
 integrado; T-03b contrastada en los tres servicios del cliente. Existen Rambla, agente, virtuales, indicadores y
 centro de control: no rehacer T-05 a T-10 ni sus pantallas. PR #3 continúa abierto en borrador y no se tocó.
+
+Ber confirmó además teléfono + escritorio para Armá Partido (D-11): dos instalaciones sobre el mismo motor/datos,
+jugador en el teléfono y “Armá Partido Club” en la Mac. Se precisó T-14/T-33 y su aceptación sincronizada. Al
+contrastar instalación se encontró que `index.html` apunta a `/clubes/rambla/manifest.webmanifest`, aún ausente
+en public/clubes. Se registra la discrepancia y se deja la implementación al dueño del cliente; no se declara
+instalada la app de Rambla ni se modifica código de pantallas/manifiestos en esta tarea.
 
 **Pruebas:** `npm run lint` → OK · `npm run typecheck --prefix functions` → OK ·
 `npm run build --prefix functions` → OK · `node_modules/.bin/vite build` → OK (aviso conocido de bundle grande) ·
