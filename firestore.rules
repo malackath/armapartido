@@ -1055,6 +1055,29 @@ service cloud.firestore {
         allow write: if false;
       }
 
+      // Agente y demo comercial (03/12/2026): decisiones, indicadores, registro "En vivo" y config de la demo.
+      // Solo los escribe el servidor; los lee el personal del club o la plataforma. Los candados de reservas
+      // (slotLocks) no los lee nadie desde la app.
+      match /agentDecisions/{decisionId} {
+        allow get, list: if isSignedIn() && isValidId(clubId) && (isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+      match /kpis/{kpiId} {
+        allow get, list: if isSignedIn() && isValidId(clubId) && (isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+      match /demoFeed/{itemId} {
+        allow get, list: if isSignedIn() && isValidId(clubId) && (isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+      match /demo/{docId} {
+        allow get, list: if isSignedIn() && isValidId(clubId) && (isClubStaffOrAdmin(clubId) || isPlatformAdmin());
+        allow write: if false;
+      }
+      match /slotLocks/{lockId} {
+        allow read, write: if false;
+      }
+
       // ---------- Clientes, cuponeras, saldo y ventas (especificación clientes-ventas-kpis) ----------
       // La ficha es del club (responsable, ley 18.331). La ve y la escribe el personal del club.
       // El jugador ve solo su propia ficha (la unida a su cuenta) para su saldo a favor.

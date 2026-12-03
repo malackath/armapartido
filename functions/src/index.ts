@@ -26,6 +26,10 @@ import { servicioApple } from './wallet/appleServicio';
 import { leerNombreTira, tiraPng } from './wallet/tira';
 import { answerPair, endPair, invitePair, savePair } from './parejaFija';
 import { cancelarReservaConCandadoEnTx, reservarConCandadoEnTx } from './reservas';
+import { runAgent, syncAgentDecisions, updateLiveKpis } from './agente';
+import { forceVirtual, loadScenario, processVirtuals, requireDemoClub, saveVirtualConfig, simulateCancel } from './demo';
+import { esPlataforma } from './marca';
+import type { DemoScenario } from '../../src/types/demo';
 
 import { getAuth } from 'firebase-admin/auth';
 import { MAIL_SOLO_A, RESEND_API_KEY, sendMail } from './mail';
@@ -775,4 +779,96 @@ export const mailPrueba = onCall(async (req) => {
   );
   logger.info('mailPrueba', { by: email, confirm, notice });
   return { confirm, notice };
+});
+
+// -----------------------------------------------------------------------------
+// Agente y demo comercial (03/12/2026, DEMO_PLAN y AI_AGENT). Las callables demo* exigen DEMO_ENV=1 y club de demo.
+// -----------------------------------------------------------------------------
+
+/** Dueño o administrador del club, o la plataforma. Para Rambla recién creado, también la cuenta "dueno" de la demo. */
+async function requireClubAdminOrPlatform(req: CallableRequest, clubId: string) {
+  const uid = requireUid(req);
+  if (await esPlataforma(req)) return uid;
+  const club = await db.doc(`clubs/${clubId}`).get();
+  if (club.exists && club.get('ownerUid') === uid) return uid;
+  const m = await db.doc(`clubs/${clubId}/memberships/${uid}`).get();
+  if (m.exists && m.get('role') === 'admin') return uid;
+  if (!club.exists && ((await db.doc('demo/meta').get()).get('uids.dueno') as string | undefined) === uid) return uid;
+  throw new HttpsError('permission-denied', 'Solo el dueño del club o la plataforma.');
+}
+
+/** "Ejecutar ahora" del agente (también fuera de la demo, para el administrador). */
+export const agenteRevisar = onCall({ timeoutSeconds: 120 }, async (req) => {
+  const clubId = str(req.data?.clubId);
+  await requireClubAdminOrPlatform(req, clubId);
+  const report = await runAgent(clubId, new Date(), 'manual');
+  await syncAgentDecisions(clubId);
+  await updateLiveKpis(clubId);
+  return report;
+});
+
+export const demoEscenarioCargar = onCall({ timeoutSeconds: 300, memory: '512MiB' }, async (req) => {
+  const clubId = str(req.data?.clubId);
+  await requireDemoClub(clubId);
+  await requireClubAdminOrPlatform(req, clubId);
+  const scenario = str(req.data?.escenario || 'base') as DemoScenario;
+  const seed = req.data?.seed === undefined ? 42 : int(req.data.seed, 1, 1_000_000, 'semilla');
+  return loadScenario({ clubId, scenario, seed });
+});
+
+export const demoConfigGuardar = onCall(async (req) => {
+  const clubId = str(req.data?.clubId);
+  await requireDemoClub(clubId);
+  await requireClubAdminOrPlatform(req, clubId);
+  return saveVirtualConfig(clubId, (req.data?.virtual ?? {}) as Record<string, unknown>);
+});
+
+export const demoEjecutar = onCall({ timeoutSeconds: 300 }, async (req) => {
+  const clubId = str(req.data?.clubId);
+  await requireDemoClub(clubId);
+  await requireClubAdminOrPlatform(req, clubId);
+  const que = str(req.data?.que);
+  const nowDate = new Date();
+  let result: unknown;
+  if (que === 'agente') result = await runAgent(clubId, nowDate, 'manual');
+  else if (que === 'reloj') result = await runClock(nowDate, clubId);
+  else if (que === 'armado') result = { proposed: (await sweepClub(clubId, 'system_demo')) ? 1 : 0 };
+  else if (que === 'virtuales') result = await processVirtuals(clubId, nowDate);
+  else throw new HttpsError('invalid-argument', 'Qué ejecutar: agente, reloj, armado o virtuales.');
+  await syncAgentDecisions(clubId, nowDate);
+  await updateLiveKpis(clubId, nowDate);
+  return result;
+});
+
+export const demoCancelar = onCall(async (req) => {
+  const clubId = str(req.data?.clubId);
+  await requireDemoClub(clubId);
+  await requireClubAdminOrPlatform(req, clubId);
+  const r = await simulateCancel({ clubId, matchId: str(req.data?.matchId) || undefined, uid: str(req.data?.uid) || undefined });
+  await updateLiveKpis(clubId);
+  return r;
+});
+
+/** Lo llama el centro de control cada 5 s: respuestas virtuales vencidas, decisiones e indicadores al día. */
+export const demoLatido = onCall(async (req) => {
+  const uid = requireUid(req);
+  const clubId = str(req.data?.clubId);
+  await requireDemoClub(clubId);
+  if (!(await esPlataforma(req))) await requireStaff(clubId, uid);
+  const nowDate = new Date();
+  const v = await processVirtuals(clubId, nowDate);
+  const changed = await syncAgentDecisions(clubId, nowDate);
+  if (v.accepted || v.declined || changed) await updateLiveKpis(clubId, nowDate);
+  return { ...v, changed };
+});
+
+export const demoForzarRespuesta = onCall(async (req) => {
+  const clubId = str(req.data?.clubId);
+  await requireDemoClub(clubId);
+  await requireClubAdminOrPlatform(req, clubId);
+  const decision = str(req.data?.decision) === 'decline' ? 'decline' : 'accept';
+  const r = await forceVirtual({ clubId, inviteId: str(req.data?.inviteId, 256), decision });
+  await syncAgentDecisions(clubId);
+  await updateLiveKpis(clubId);
+  return r;
 });

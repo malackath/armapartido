@@ -665,7 +665,7 @@ export async function claimSeat(p: { clubId: string; searchId: string; uid: stri
       status: full ? 'filled' : 'searching',
       updatedAt: now(),
     });
-    tx.update(iRef, { status: 'won', updatedAt: now() });
+    tx.update(iRef, { status: 'won', answeredAt: nowDate.toISOString(), updatedAt: now() });
     const rec: RecoveryRecord = {
       id: `rec_${p.searchId}_${p.uid}`,
       clubId: p.clubId,
@@ -717,11 +717,11 @@ export async function claimSeat(p: { clubId: string; searchId: string; uid: stri
   return 'won';
 }
 
-export async function declineInvite(p: { clubId: string; searchId: string; uid: string }) {
+export async function declineInvite(p: { clubId: string; searchId: string; uid: string; nowDate?: Date }) {
   const iRef = inviteRef(p.clubId, p.searchId, p.uid);
   const snap = await iRef.get();
   if (!snap.exists || snap.get('status') !== 'sent') return;
-  await iRef.update({ status: 'declined', updatedAt: now() });
+  await iRef.update({ status: 'declined', answeredAt: (p.nowDate ?? new Date()).toISOString(), updatedAt: now() });
 }
 
 async function expireOpenInvites(clubId: string, searchId: string) {

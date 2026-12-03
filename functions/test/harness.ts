@@ -17,3 +17,5 @@ export { armarPkpass, passJson, zip, tokenPase, tokenValido } from '../src/walle
 export { tiraPng, leerNombreTira, estadosCupones } from '../src/wallet/tira';
 export { syncClubPairs, syncPair } from '../src/parejaFija';
 export { reservarConCandado, cancelarReservaConCandado, slotLockId, slotLockStarts } from '../src/reservas';
+export { runAgent, syncAgentDecisions, updateLiveKpis } from '../src/agente';
+export { loadScenario, processVirtuals, simulateCancel, requireDemoClub, forceVirtual } from '../src/demo';
