@@ -54,11 +54,15 @@ export const RAMBLA_COURTS: Court[] = [
 
 export const RAMBLA_AGENT: AgentConfig = {
   enabled: true,
-  bands: [{ days: [0, 1, 2, 3, 4, 5, 6], fromMinute: H(8), toMinute: H(24) }],
+  // Hasta las 21: el turno de las 21:30 lo deja para los pedidos de los jugadores (WhatsApp o la app).
+  bands: [{ days: [0, 1, 2, 3, 4, 5, 6], fromMinute: H(8), toMinute: H(21) }],
   maxPerRun: 4,
   minCandidates: 6,
   minLeadMinutes: RAMBLA_MIN_LEAD,
 };
+
+/** Turno que el escenario base deja libre fuera de la franja del agente: lo abre un pedido ("quiero jugar a la noche"). */
+export const RAMBLA_PEDIDO_SLOT = { courtId: 'cancha_2', startMinute: H(21) + 30 };
 
 export function ramblaClub(ownerUid: string, horizonDays: 1 | 2): Club {
   return {
@@ -107,7 +111,7 @@ function covers(av: AvailabilityWindow[], date: string, start: number, end: numb
 /** Primer turno de la grilla que empieza al menos `lead` minutos después de ahora (hoy o mañana). */
 export function targetSlot(club: Club, today: string, nowMinute: number, lead = RAMBLA_MIN_LEAD): { date: string; startMinute: number } {
   const slots = generateDaySlots(club);
-  const t = slots.find((s) => s.startMinute >= nowMinute + lead);
+  const t = slots.find((s) => s.startMinute >= nowMinute + lead && s.startMinute < H(21));
   if (t) return { date: today, startMinute: t.startMinute };
   // Tarde a la noche: el primer turno de la tarde de mañana (de día, fuera del silencio de 23 a 8).
   const tomorrowStart = slots.find((s) => s.startMinute >= H(17)) ?? slots[0];
@@ -312,6 +316,8 @@ export function buildRamblaWorld(p: { humans: RamblaHumans; scenario: DemoScenar
         const start = s.startMinute;
         const isTarget = target && target.date === date && target.startMinute === start && c.id === 'cancha_3';
         if (isTarget) continue;
+        if (scenario === 'base' && date === tomorrow && c.id === 'cancha_4' && start === H(20)) continue; // se arma abajo, siempre 4/4
+        if (scenario === 'base' && c.id === RAMBLA_PEDIDO_SLOT.courtId && start === RAMBLA_PEDIDO_SLOT.startMinute && future(date, start)) continue;
         if (!future(date, start)) {
           fill(date, start, c.id, 0.7); // la mañana ya jugada
           continue;
@@ -335,6 +341,8 @@ export function buildRamblaWorld(p: { humans: RamblaHumans; scenario: DemoScenar
   // Partido de 4 mañana en Cancha 4 a la noche: después de cargar se baja uno (dropFromMatch real) y queda 3/4.
   if (scenario === 'base') {
     const st = H(20);
+    const four = pickFour(tomorrow, st);
+    if (four) addBooking(tomorrow, 'cancha_4', st, four);
     const b = bookings.find((x) => x.date === tomorrow && x.courtId === 'cancha_4' && x.startMinute === st && x.status === 'confirmed');
     if (b && b.playerUids.length === 4) {
       const m = matchFor(b);

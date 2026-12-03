@@ -2,7 +2,8 @@
 import type { AutoFillBand, Modality } from './padel';
 
 export type AgentDecisionKind = 'free_slot' | 'fill_seat' | 'match_built' | 'skipped';
-export type AgentTrigger = 'clock' | 'manual' | 'booking_cancelled' | 'player_dropped' | 'scenario';
+/** player_request: un jugador pidió partido (por WhatsApp o la app) y el agente le abrió un turno. */
+export type AgentTrigger = 'clock' | 'manual' | 'booking_cancelled' | 'player_dropped' | 'scenario' | 'player_request';
 export type AgentOutcome = 'pending' | 'filled' | 'unfilled' | 'taken' | 'skipped';
 export type AgentActorKind = 'agent' | 'human' | 'virtual' | 'system';
 export type AgentExclusion = 'avoid' | 'busy' | 'cap' | 'category' | 'gender' | 'quiet' | 'blocked' | 'availability';
@@ -66,6 +67,8 @@ export interface AgentDecision {
   explanation: string;
   createdAt?: unknown;
   updatedAt?: unknown;
+  /** Quién pidió el partido (trigger player_request) y por dónde. */
+  requestedBy?: { uid: string; name: string; channel: 'whatsapp' | 'app' };
 }
 
 /** Configuración del agente del club (`Club.agent`). Sin dato = apagado. */

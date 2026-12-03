@@ -4,6 +4,10 @@ import { getAuth } from 'firebase-admin/auth';
 import { db, isFakePlayer, makeId, messaging, now } from './admin';
 import { sendMail } from './mail';
 import { APP_URL, noticeMail } from './mailTemplates';
+import { enviarWhatsApp, type WaBoton } from './whatsapp';
+
+// Avisos que también salen por WhatsApp si el jugador lo vinculó y lo tiene prendido (docs/WHATSAPP.md).
+const WHATSAPP_EVENTS = new Set<NotificationEventType>(['fill_invite', 'fill_update', 'match_confirmed', 'match_proposed', 'booking_cancelled', 'match_expired']);
 
 // Misma matriz de canales que la app (reglas del producto, página 3).
 const CHANNELS: Record<NotificationEventType, { push: boolean; email: boolean }> = {
@@ -51,6 +55,8 @@ export interface NotifyParams {
   title: string;
   body: string;
   tab?: string;
+  /** Botones para el WhatsApp (ej. Me sumo / No puedo). Sin botones va como texto. */
+  wa?: WaBoton[];
 }
 
 /**
@@ -83,6 +89,11 @@ export async function notify(p: NotifyParams): Promise<void> {
     if (channels.email && !isFakePlayer(p.recipientUid)) {
       const sent = await sendNoticeMail(p.recipientUid, p.clubId, { title, body, tab, eventType: p.eventType });
       if (sent) await db.doc(`clubs/${p.clubId}/notifications/${id}`).update({ emailSent: true });
+    }
+    if (WHATSAPP_EVENTS.has(p.eventType) && !isFakePlayer(p.recipientUid)) {
+      const texto = `*${title}*\n${body}`;
+      const st = await enviarWhatsApp(p.recipientUid, [p.wa?.length ? { tipo: 'botones', texto, botones: p.wa } : { tipo: 'text', texto }], { clubId: p.clubId, motivo: p.eventType });
+      if (st !== 'apagado') await db.doc(`clubs/${p.clubId}/notifications/${id}`).update({ whatsapp: st });
     }
   } catch (err) {
     logger.error('notify failed', { recipient: p.recipientUid, eventType: p.eventType, err: String(err) });

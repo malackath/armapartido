@@ -69,3 +69,8 @@ export const demoAvisoPrueba = (clubId: string) => callArmado<{ sent: boolean }>
 export const agenteRevisar = (clubId: string) => callArmado<{ opened: string[]; skipped: number }>('agenteRevisar', { clubId }, `clubs/${clubId}/agentDecisions`);
 
 export const isVirtualUid = (uid: string) => uid.startsWith('demo-v');
+
+export interface WaMensaje { tipo: 'text' | 'botones' | 'lista'; texto: string; botones?: { id: string; titulo: string }[]; boton?: string }
+/** Probador de WhatsApp (solo demo): misma lógica que el puente real, sin pasar por Meta. */
+export const demoWhatsapp = (clubId: string, m: { texto?: string; botonId?: string }) =>
+  callArmado<{ enviar: WaMensaje[]; intencion?: string }>('demoWhatsapp', { clubId, ...m }, 'demo');

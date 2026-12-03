@@ -11,6 +11,7 @@ import {
 } from '../../services/demoService';
 import { PanelEnVivo } from './PanelEnVivo';
 import { ActorChip, DecisionDetalle } from './DecisionesIA';
+import { ProbadorWhatsApp } from './ProbadorWhatsApp';
 
 const SCENARIOS: { id: DemoScenario; label: string }[] = [
   { id: 'base', label: 'Base: cancha vacía en 2 a 3 h' },
@@ -213,6 +214,10 @@ export const CentroDeControl: React.FC<{ club: Club; courts: Court[]; bookings: 
               <button type="button" className={btn} disabled={!!busy} data-testid="simular-cancelacion" onClick={() => run('cancel', () => demoCancelar(club.id), 'Un jugador se bajó: la app busca reemplazo.')}>Cancelación de un partido</button>
               <button type="button" className={btn} disabled={!!busy} onClick={() => run('push', () => demoAvisoPrueba(club.id), 'Aviso de prueba enviado.')}>Aviso de prueba al iPhone</button>
             </div>
+          </Card>
+
+          <Card title="Probador de WhatsApp">
+            <ProbadorWhatsApp clubId={club.id} onToast={onToast} />
           </Card>
         </div>
 

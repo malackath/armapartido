@@ -28,6 +28,7 @@ import { uploadProfilePhoto } from '../services/photoService';
 import { obtainFcmDeviceToken } from '../lib/fcm';
 import { MyAccount } from './caja/MyAccount';
 import { AlertPrefsSection } from './FaltaUno';
+import { WhatsAppAvisos } from './WhatsAppAvisos';
 import { PrefieroNo } from './PrefieroNo';
 import { ParejaFija } from './ParejaFija';
 import { MisPartidos } from './Resultados';
@@ -227,6 +228,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           <div className="mt-3 grid gap-3">
             <PushCard userProfile={userProfile} onToast={onToast} />
             <AlertPrefsSection userProfile={userProfile} onProfileUpdated={onProfileUpdated} onToast={onToast} />
+            <WhatsAppAvisos userProfile={userProfile} club={membership ? activeClub : null} onToast={onToast} />
             <PrefieroNo userProfile={userProfile} memberships={memberships} onProfileUpdated={onProfileUpdated} onToast={onToast} onOpenFriends={onOpenTab ? () => onOpenTab('friends') : undefined} />
             <MyDataCard
               userProfile={userProfile}

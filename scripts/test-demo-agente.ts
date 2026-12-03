@@ -1,7 +1,8 @@
 // Pruebas puras de la demo comercial: 150 jugadores (JG), club Rambla (RB), respuestas virtuales (DV),
 // explicación de decisiones (EX) e indicadores (KP). Uso: npx tsx scripts/test-demo-agente.ts
 import { buildVirtualPlayers, CATEGORY_SHARE, isVirtualUid } from '../src/demo/escenarios/jugadores';
-import { buildRamblaWorld, DEMO_SCENARIOS, RAMBLA_CLUB_ID, targetSlot, ramblaClub } from '../src/demo/escenarios/rambla';
+import { buildRamblaWorld, DEMO_SCENARIOS, RAMBLA_CLUB_ID, RAMBLA_PEDIDO_SLOT, targetSlot, ramblaClub } from '../src/demo/escenarios/rambla';
+import { slotInBands } from '../functions/src/autofill';
 import { DEFAULT_VIRTUAL, virtualAnswer } from '../src/demo/escenarios/virtuales';
 import { explicarDecision } from '../src/lib/explicarDecision';
 import { computeLiveKpis, median } from '../src/lib/indicadores';
@@ -71,6 +72,11 @@ check(club.isDemo === true && club.agent?.enabled === true && club.slug === 'ram
 const mems = base.docs.filter((d) => d.path.includes('/memberships/')).map((d) => d.data as Record<string, any>);
 check(mems.find((m) => m.uid === 'u_dueno')?.role === 'admin' && mems.find((m) => m.uid === 'u_mostrador')?.role === 'staff' && mems.find((m) => m.uid === 'u_ber')?.category === 5, 'RB11 dueña admin, encargado staff y Ber en 5ta');
 check(!base.docs.some((d) => d.path === 'users/u_ber' || d.path === 'users/u_dueno'), 'RB12 no toca los perfiles de las cuentas de entrada (Los Jacarandás igual)');
+{
+  const todayB = base.target!.date;
+  const libre = !base.docs.some((d) => d.path.includes('/bookings/') && (d.data as any).date === todayB && (d.data as any).courtId === RAMBLA_PEDIDO_SLOT.courtId && (d.data as any).startMinute === RAMBLA_PEDIDO_SLOT.startMinute && (d.data as any).status !== 'cancelled');
+  check(libre && !slotInBands(club.agent.bands, todayB, RAMBLA_PEDIDO_SLOT.startMinute) && slotInBands(club.agent.bands, todayB, base.target!.startMinute), 'RB13 el base deja la Cancha 2 a las 21:30 libre y fuera de la franja del agente, para los pedidos por WhatsApp');
+}
 
 // ---------- DV: virtuales ----------
 const pl = a[0];

@@ -551,6 +551,12 @@ service cloud.firestore {
           ]))
         );
 
+      // WhatsApp vinculado (docs/WHATSAPP.md): el jugador lo ve; solo el servidor lo escribe (callables whatsapp*).
+      match /whatsapp/{docId} {
+        allow get: if isValidId(uid) && isOwner(uid);
+        allow write: if false;
+      }
+
       match /private/{docId} {
         allow get: if isValidId(uid) && isValidId(docId) && (isOwner(uid) || isPlatformAdmin());
         allow list: if isOwner(uid) || isPlatformAdminEmail();

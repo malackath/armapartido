@@ -73,6 +73,10 @@ export function explicarDecision(d: AgentDecision, today: string): string {
   const rango = w ? rangoCategorias(w.minCategory, w.maxCategory) : '';
   if (d.kind === 'fill_seat') {
     partes.push(`${titulo}: se bajó un jugador de un partido armado. Busqué reemplazo${rango ? ` de ${rango}` : ''}.`);
+  } else if (d.trigger === 'player_request' && d.requestedBy) {
+    partes.push(
+      `${d.requestedBy.name} pidió partido${d.requestedBy.channel === 'whatsapp' ? ' por WhatsApp' : ''}. ${titulo} estaba libre y había ${d.candidateCount} jugadores${rango ? ` de ${rango}` : ''} que pueden a esa hora: abrí la búsqueda con ${d.requestedBy.name} adentro.`
+    );
   } else {
     partes.push(
       `${titulo} estaba libre. Abrí la búsqueda porque había ${d.candidateCount} jugadores${rango ? ` de ${rango}` : ''}${w && w.modality !== 'mixto' ? ` (${MODALIDAD[w.modality]})` : ''} que dijeron que pueden a esa hora (mínimo ${d.minCandidates}).`

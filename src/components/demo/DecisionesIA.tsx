@@ -82,7 +82,7 @@ export const DecisionDetalle: React.FC<{ d: AgentDecision; youUid?: string; onCl
                 <span className="w-16 shrink-0 text-xs text-muted tabular-nums">{new Date(a.at).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}</span>
                 <ActorChip kind={a.actor.uid && a.actor.uid === youUid ? 'you' : a.actor.kind} />
                 <span>
-                  {a.what === 'seat_won' ? `${a.actor.name} se sumó` : a.what === 'declined' ? `${a.actor.name} no puede` : a.what === 'search_opened' ? `Abrió la búsqueda${a.detail ? ` (${a.detail})` : ''}` : a.detail ?? a.what}
+                  {a.what === 'seat_won' ? `${a.actor.name} se sumó${a.detail ? ` ${a.detail}` : ''}` : a.what === 'declined' ? `${a.actor.name} no puede${a.detail ? ` (${a.detail})` : ''}` : a.what === 'search_opened' ? `Abrió la búsqueda${a.detail ? ` (${a.detail})` : ''}` : a.detail ?? a.what}
                 </span>
               </li>
             ))}

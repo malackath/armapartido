@@ -687,6 +687,8 @@ export interface FillInvite {
   via?: 'aviso' | 'link' | 'guardia';
   /** Cuándo contestó (ISO), lo escribe el servidor al ganar el lugar o al decir que no. */
   answeredAt?: string;
+  /** Por dónde contestó (sin dato = la app). Lo escribe el servidor. */
+  channel?: 'app' | 'whatsapp';
   /** Invitado (etapa 6b): no es socio; sus datos para el partido van acá. */
   guest?: GuestInfo;
   createdAt?: unknown;

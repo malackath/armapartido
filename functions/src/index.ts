@@ -30,6 +30,8 @@ import { runAgent, syncAgentDecisions, updateLiveKpis } from './agente';
 import { forceVirtual, loadScenario, processVirtuals, requireDemoClub, saveVirtualConfig, simulateCancel } from './demo';
 import { esPlataforma } from './marca';
 import type { DemoScenario } from '../../src/types/demo';
+import { defineSecret } from 'firebase-functions/params';
+import { cambiarAjustes, crearCodigo, firmaValida, procesarEntrada, type WaEntrada } from './whatsapp';
 
 import { getAuth } from 'firebase-admin/auth';
 import { MAIL_SOLO_A, RESEND_API_KEY, sendMail } from './mail';
@@ -882,4 +884,64 @@ export const demoAvisoPrueba = onCall(async (req) => {
   if (!you) throw new HttpsError('failed-precondition', 'Falta cargar el escenario.');
   await notify({ clubId, recipientUid: you, eventType: 'fill_update', title: 'Aviso de prueba · Club Rambla Pádel', body: 'Si ves esto en el iPhone, los avisos funcionan. Tocalo para abrir la app.', tab: 'home' });
   return { sent: true };
+});
+
+
+// ─── WhatsApp (docs/WHATSAPP.md, D-06) ───────────────────────────────────────
+// La entrada desde el Worker se prende con WHATSAPP=1 en functions/.env y el secreto WA_PUENTE_SECRET
+// (mismo valor en el Worker). Apagada, la función no se publica y nada cambia.
+const WA_ON = process.env.WHATSAPP === '1';
+const WA_PUENTE_SECRET = WA_ON ? defineSecret('WA_PUENTE_SECRET') : null;
+
+/** Código de 6 dígitos para vincular el WhatsApp del jugador (Perfil → Avisos → WhatsApp). */
+export const whatsappCodigo = onCall(async (req) => {
+  const uid = requireUid(req);
+  const clubId = str(req.data?.clubId);
+  return crearCodigo(uid, clubId);
+});
+
+export const whatsappAjustes = onCall(async (req) => {
+  const uid = requireUid(req);
+  const accion = str(req.data?.accion);
+  if (accion !== 'prender' && accion !== 'apagar' && accion !== 'desvincular') throw new HttpsError('invalid-argument', 'Acción: prender, apagar o desvincular.');
+  return cambiarAjustes(uid, accion);
+});
+
+export const waEntrada = WA_ON
+  ? onRequest({ secrets: WA_PUENTE_SECRET ? [WA_PUENTE_SECRET] : [], maxInstances: 5, timeoutSeconds: 60 }, async (req, res) => {
+      if (req.method !== 'POST') return void res.status(405).send('Solo POST.');
+      const crudo = req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {}));
+      if (!firmaValida(crudo, req.get('X-AP-Firma') ?? undefined, WA_PUENTE_SECRET?.value())) return void res.status(401).send('Firma inválida.');
+      try {
+        const r = await procesarEntrada(req.body as WaEntrada);
+        res.json({ enviar: r.enviar });
+      } catch (err) {
+        logger.error('waEntrada', { err: String(err) });
+        res.status(err instanceof HttpsError ? 400 : 500).json({ enviar: [{ tipo: 'text', texto: 'Uy, algo falló de nuestro lado. Probá en un rato o usá la app.' }] });
+      }
+    })
+  : undefined;
+
+/**
+ * Probador de WhatsApp del centro de control (solo demo): manda un mensaje como si lo escribiera "Vos" desde su
+ * WhatsApp y devuelve lo que contestaría la app. Usa el mismo procesarEntrada que el puente real; la pantalla lo
+ * etiqueta como probador porque no pasa por Meta.
+ */
+export const demoWhatsapp = onCall(async (req) => {
+  const clubId = str(req.data?.clubId);
+  await requireDemoClub(clubId);
+  await requireClubAdminOrPlatform(req, clubId);
+  const you = ((await db.doc(`clubs/${clubId}/demo/config`).get()).get('youUid') as string) || '';
+  if (!you) throw new HttpsError('failed-precondition', 'Falta cargar el escenario.');
+  const est = await db.doc(`users/${you}/whatsapp/estado`).get();
+  let waId = (est.get('waId') as string | undefined) ?? '';
+  if (!waId) {
+    // Sin vínculo real: vincula un número de prueba (no existe en WhatsApp, nunca recibe nada).
+    const c = await crearCodigo(you, clubId);
+    waId = '5980000' + you.replace(/\D/g, '').slice(-4).padStart(4, '0');
+    await procesarEntrada({ waId, tipo: 'text', texto: `ARMA ${c.codigo}`, mensajeId: `probador_${Date.now()}_link` });
+    await db.doc(`users/${you}/whatsapp/estado`).set({ simulado: true }, { merge: true });
+  }
+  const r = await procesarEntrada({ waId, tipo: str(req.data?.botonId) ? 'interactive' : 'text', texto: str(req.data?.texto, 300), botonId: str(req.data?.botonId, 120) || undefined, mensajeId: `probador_${Date.now()}_${Math.random().toString(36).slice(2, 8)}` });
+  return r;
 });

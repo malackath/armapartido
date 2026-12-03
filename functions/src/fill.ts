@@ -22,6 +22,7 @@ import { tryStandbys } from './guardia';
 import { guestCandidates, guestClientRecord, guestsDue, type GuestCandidate } from './invitados';
 import { db, isFakePlayer, makeId, now } from './admin';
 import { notify } from './notify';
+import { botonesInvitacion } from './whatsapp';
 import { cancelarReservaConCandadoEnTx, reservarConCandadoEnTx } from './reservas';
 import {
   CHOICE_DEADLINE_MINUTES,
@@ -526,6 +527,7 @@ export async function runWave(clubId: string, searchId: string, nowDate = new Da
       body: s.kind === 'free_slot'
         ? `Partido de ${catLabel} en ${name}, ${s.courtName}. Faltan ${seatsLeft}. ¿Te sumás? Tu parte: $${s.pricePerPlayer}${s.discountPct ? ` (${s.discountPct} % menos)` : ''}.`
         : `Partido de ${catLabel} en ${name}, ${s.courtName}. ¿Te sumás? Tu parte: $${s.pricePerPlayer}.`,
+      wa: botonesInvitacion(searchId),
     });
   }
   return wave.length;

@@ -10,10 +10,12 @@ import { explicarDecision, rangoCategorias } from '../../src/lib/explicarDecisio
 import { computeLiveKpis } from '../../src/lib/indicadores';
 import { db, now } from './admin';
 import { AUTO_FILL_UID } from './fill';
-import { AUTO_CLOSE_BEFORE_MIN, bestCategoryWindow, counterFor, genderFits, isoDate, lastPlayedFrom, minutesUntil, prefsOf, rankCandidates, weeklyLimit, type InviteCounter } from './fillRules';
+import { AUTO_CLOSE_BEFORE_MIN, bestCategoryWindow, counterFor, genderFits, isoDate, isQuietHour, lastPlayedFrom, minutesUntil, prefsOf, rankCandidates, weeklyLimit, type InviteCounter } from './fillRules';
 import { slotInBands } from './autofill';
 import { liveFreeSlotSearch, openFreeSlot } from './hueco';
 import { slotLockId } from './reservas';
+import { claimSeat, type ClaimResult } from './fill';
+import { MIN_LEAD_MINUTES } from './fillRules';
 
 const MODALITIES: Modality[] = ['masculino', 'femenino', 'mixto'];
 const MAX_SAVED_CANDIDATES = 40;
@@ -281,6 +283,7 @@ export async function syncAgentDecisions(clubId: string, nowDate = new Date()): 
     const actions: AgentAction[] = d.actions.filter((a) => a.what === 'search_opened');
     const waves = new Map<number, { at: string; n: number }>();
     for (const i of invites) {
+      if (!i.wave) continue; // tanda 0 = el que pidió el partido (no es un aviso)
       const w = waves.get(i.wave) ?? { at: i.sentAt, n: 0 };
       w.n++;
       waves.set(i.wave, w);
@@ -293,6 +296,7 @@ export async function syncAgentDecisions(clubId: string, nowDate = new Date()): 
         at: i.at,
         what: i.status === 'won' ? 'seat_won' : 'declined',
         actor: { kind: isVirtual(i.uid) ? 'virtual' : 'human', uid: i.uid, name: names.get(i.uid) ?? 'Jugador' },
+        ...(i.channel === 'whatsapp' ? { detail: 'por WhatsApp' } : {}),
       });
     }
     let outcome: AgentDecision['outcome'] = 'pending';
@@ -329,8 +333,8 @@ export async function syncAgentDecisions(clubId: string, nowDate = new Date()): 
       const a = actions[k];
       const filledSoFar = actions.slice(0, k + 1).filter((x) => x.what === 'seat_won').length;
       const text =
-        a.what === 'seat_won' ? `${a.actor.name} se sumó (${filledSoFar}/${s.seatsNeeded})`
-          : a.what === 'declined' ? `${a.actor.name} no puede`
+        a.what === 'seat_won' ? `${a.actor.name} se sumó${a.detail ? ` ${a.detail}` : ''} (${filledSoFar}/${s.seatsNeeded})`
+          : a.what === 'declined' ? `${a.actor.name} no puede${a.detail ? ` (${a.detail})` : ''}`
             : a.what === 'wave_sent' ? a.detail ?? 'Nueva tanda'
               : a.what === 'booking_confirmed' ? `${s.courtName} ${formatMinutes(s.startMinute)} reservada · candado OK${extra.recoveredAmount ? ` · +$${extra.recoveredAmount.toLocaleString('es-UY')} recuperado` : ''}`
                 : a.what === 'closed' ? (outcome === 'taken' ? 'Reservaron la cancha: búsqueda apagada' : 'Búsqueda cerrada sin completar')
@@ -382,4 +386,166 @@ export async function updateLiveKpis(clubId: string, nowDate = new Date()) {
   });
   await cRef.collection('kpis').doc('live').set({ ...k, updatedAt: now() });
   return k;
+}
+
+// -----------------------------------------------------------------------------
+// Pedido de un jugador ("Quiero jugar hoy a las 19", por WhatsApp o la app)
+// -----------------------------------------------------------------------------
+
+export type PedidoResultado =
+  | { status: 'joined'; searchId: string; courtName: string; date: string; startMinute: number; seatsFilled: number; seatsNeeded: number; opened: boolean; invited: number; quiet: boolean }
+  | { status: 'busy' | 'no_slot' | 'few_players' | 'not_member'; detail?: string };
+
+/**
+ * El agente atiende el pedido de un jugador en una franja: 1) si ya hay un turno libre buscando gente de su
+ * categoría en esa franja, lo suma; 2) si no, elige la primera cancha libre de la franja con al menos 3 jugadores
+ * compatibles, abre la búsqueda (las mismas reglas del agente: tandas, topes, silencio de 23 a 8) y lo deja adentro.
+ * Nunca lo pone en dos lugares a la vez (claimSeat lo vuelve a controlar dentro de la transacción).
+ */
+export async function pedirPartido(p: {
+  clubId: string;
+  uid: string;
+  date: string;
+  fromMinute: number;
+  toMinute: number;
+  channel: 'whatsapp' | 'app';
+  nowDate?: Date;
+}): Promise<PedidoResultado> {
+  const nowDate = p.nowDate ?? new Date();
+  const cRef = db.doc(`clubs/${p.clubId}`);
+  const [clubSnap, memberSnap] = await Promise.all([cRef.get(), cRef.collection('memberships').doc(p.uid).get()]);
+  if (!clubSnap.exists || !memberSnap.exists) return { status: 'not_member' };
+  const club = { ...(clubSnap.data() as Club), id: p.clubId };
+  const me = memberSnap.data() as ClubMembership;
+  const today = isoDate(nowDate);
+  const slots = generateDaySlots(club).filter(
+    (s) => s.startMinute >= p.fromMinute && s.startMinute < p.toMinute && minutesUntil(p.date, s.startMinute, nowDate) >= MIN_LEAD_MINUTES + 15
+  );
+  if (!slots.length) return { status: 'no_slot', detail: 'Ya no quedan turnos con tiempo para armar en esa franja.' };
+
+  const [bookingsSnap, searchesSnap, myPendingSnap] = await Promise.all([
+    cRef.collection('bookings').where('date', '==', p.date).get(),
+    cRef.collection('fillSearches').where('date', '==', p.date).get(),
+    cRef.collection('proposedMatches').where('playerUids', 'array-contains', p.uid).get(),
+  ]);
+  const bookings = bookingsSnap.docs.map((d) => d.data() as Booking);
+  const searches = searchesSnap.docs.map((d) => d.data() as FillSearch);
+  const myPending = myPendingSnap.docs.map((d) => d.data() as ProposedMatchLite).filter((m) => m.date === p.date && m.status !== 'cancelled');
+  const imBusy = (start: number, end: number) =>
+    bookings.some((b) => overlaps(b, start, end) && (b.playerUids ?? []).includes(p.uid)) || myPending.some((m) => m.startMinute < end && m.endMinute > start);
+
+  const join = async (searchId: string, opened: boolean, invited: number): Promise<PedidoResultado> => {
+    const iRef = cRef.collection('fillInvites').doc(`${searchId}_${p.uid}`);
+    const s0 = (await cRef.collection('fillSearches').doc(searchId).get()).data() as FillSearch;
+    if (!(await iRef.get()).exists) {
+      const inv: FillInvite = {
+        id: `${searchId}_${p.uid}`, clubId: p.clubId, searchId, uid: p.uid, wave: 0, date: s0.date, startMinute: s0.startMinute,
+        endMinute: s0.endMinute, courtName: s0.courtName, pricePerPlayer: s0.pricePerPlayer, status: 'sent', countsForCap: false,
+        sentAt: nowDate.toISOString(), channel: p.channel,
+      };
+      await iRef.set({ ...inv, createdAt: now(), updatedAt: now() });
+    }
+    const r: ClaimResult = await claimSeat({ clubId: p.clubId, searchId, uid: p.uid, nowDate });
+    if (r !== 'won') return { status: r === 'busy' ? 'busy' : 'no_slot', detail: r };
+    await iRef.set({ channel: p.channel }, { merge: true });
+    const s = (await cRef.collection('fillSearches').doc(searchId).get()).data() as FillSearch;
+    return { status: 'joined', searchId, courtName: s.courtName, date: s.date, startMinute: s.startMinute, seatsFilled: s.seatsFilled, seatsNeeded: s.seatsNeeded, opened, invited, quiet: isQuietHour(nowDate) };
+  };
+
+  // 1) Un turno libre que ya está buscando gente de su categoría en esa franja.
+  const abierto = searches
+    .filter((s) => s.kind === 'free_slot' && s.status === 'searching' && s.seatsFilled < s.seatsNeeded)
+    .filter((s) => slots.some((x) => x.startMinute === s.startMinute))
+    .filter((s) => (s.minCategory ?? 1) <= me.category && me.category <= (s.maxCategory ?? 7) && genderFits(s.modality, s.genderNeeded, me.gender))
+    .filter((s) => !s.filledUids.includes(p.uid) && !imBusy(s.startMinute, s.endMinute))
+    .sort((a, b) => b.seatsFilled - a.seatsFilled || a.startMinute - b.startMinute)[0];
+  if (abierto) return join(abierto.id, false, 0);
+
+  // 2) Abrir un turno libre nuevo con el jugador adentro.
+  const courts = (await cRef.collection('courts').get()).docs
+    .map((d) => ({ ...(d.data() as Court), id: d.id }))
+    .filter((c) => c.active !== false)
+    .sort((a, b) => a.name.localeCompare(b.name, 'es', { numeric: true }));
+  const ctx = await loadSlotContext(p.clubId, club, p.date);
+  const gap = club.fillMaxGap ?? 1;
+  const windows: { min: number; max: number }[] = [];
+  for (let k = 0; k <= gap; k++) {
+    const min = Math.max(1, me.category - k);
+    const max = Math.min(7, min + gap);
+    if (min <= me.category && me.category <= max && !windows.some((w) => w.min === min && w.max === max)) windows.push({ min, max });
+  }
+  const own: Modality = me.gender === 'femenino' ? 'femenino' : me.gender === 'masculino' ? 'masculino' : 'mixto';
+  let sawBusy = false;
+  let best = 0;
+  for (const slot of slots) {
+    if (imBusy(slot.startMinute, slot.endMinute)) { sawBusy = true; continue; }
+    const court = courts.find((c) => !bookings.some((b) => b.courtId === c.id && overlaps(b, slot.startMinute, slot.endMinute)) && !liveFreeSlotSearch(searches, c.id, slot.startMinute, slot.endMinute));
+    if (!court) continue;
+    let pick: { modality: Modality; window: { min: number; max: number }; list: ReturnType<typeof ranked> } | null = null;
+    for (const modality of own === 'mixto' ? (['mixto'] as Modality[]) : ([own, 'mixto'] as Modality[])) {
+      for (const window of windows) {
+        const list = ranked(ctx, { date: p.date, startMinute: slot.startMinute, endMinute: slot.endMinute, modality, nowDate, window }).filter((c) => c.uid !== p.uid);
+        if (!pick || list.length > pick.list.length) pick = { modality, window, list };
+      }
+      if (pick && pick.list.length >= 3) break;
+    }
+    best = Math.max(best, pick?.list.length ?? 0);
+    if (!pick || pick.list.length < 3) continue;
+    const auto = minutesUntil(p.date, slot.startMinute, nowDate) >= AUTO_CLOSE_BEFORE_MIN + 15;
+    let r: Awaited<ReturnType<typeof openFreeSlot>>;
+    try {
+      r = await openFreeSlot({ clubId: p.clubId, courtId: court.id, date: p.date, startMinute: slot.startMinute, modality: pick.modality, discountPct: 0, staffUid: AUTO_FILL_UID, nowDate, auto, window: pick.window });
+    } catch {
+      continue; // se ocupó justo ahora: prueba el próximo turno
+    }
+    const s = (await cRef.collection('fillSearches').doc(r.searchId).get()).data() as FillSearch;
+    const at = nowDate.toISOString();
+    const id = `dec_${r.searchId}`;
+    const candidates: AgentCandidate[] = pick.list.slice(0, MAX_SAVED_CANDIDATES).map((c, i) => ({
+      uid: c.uid, name: c.displayName, category: c.category, score: pick!.list.length - i, virtual: isVirtual(c.uid),
+      parts: { diasSinJugar: c.daysSincePlayed, distanciaCategoria: c.catDistance, avisosSemana: c.weekCount, faltas: c.noShows, pedido: c.hasRequest ? 1 : 0 },
+    }));
+    const d: AgentDecision = {
+      id, clubId: p.clubId, kind: 'free_slot', trigger: 'player_request',
+      requestedBy: { uid: p.uid, name: me.displayName, channel: p.channel },
+      slot: { courtId: court.id, courtName: court.name, date: p.date, startMinute: slot.startMinute, endMinute: slot.endMinute },
+      window: { minCategory: pick.window.min, maxCategory: pick.window.max, modality: pick.modality },
+      candidates, candidateCount: pick.list.length, minCandidates: 3, chosenUids: s.invitedUids.filter((u) => u !== p.uid),
+      actions: [
+        { at, what: 'search_opened', actor: { kind: 'human', uid: p.uid, name: me.displayName }, detail: `Pedido${p.channel === 'whatsapp' ? ' por WhatsApp' : ''} · ${rangoCategorias(pick.window.min, pick.window.max)} · ${pick.list.length} candidatos` },
+      ],
+      outcome: 'pending', searchId: r.searchId, explanation: '',
+    };
+    d.explanation = explicarDecision(d, today);
+    await cRef.collection('agentDecisions').doc(id).set({ ...d, createdAt: now(), updatedAt: now() });
+    await feed(p.clubId, { id: `${id}_0`, at, actor: 'human', uid: p.uid, name: me.displayName, text: `${me.displayName} pidió partido${p.channel === 'whatsapp' ? ' por WhatsApp' : ''} → abrí ${court.name} ${formatMinutes(slot.startMinute)} (${rangoCategorias(pick.window.min, pick.window.max)})`, decisionId: id });
+    return join(r.searchId, true, s.invitedUids.filter((u) => u !== p.uid).length);
+  }
+  if (sawBusy && best === 0) return { status: 'busy' };
+  if (best > 0) return { status: 'few_players', detail: String(best) };
+  return { status: 'no_slot' };
+}
+
+type ProposedMatchLite = { date: string; startMinute: number; endMinute: number; status: string };
+
+/** De una lista de franjas, deja las que tienen lugar: una cancha libre o un turno libre buscando gente (para no ofrecer franjas vacías). */
+export async function franjasConLugar<T extends { date: string; fromMinute: number; toMinute: number }>(clubId: string, franjas: T[], nowDate = new Date()): Promise<T[]> {
+  if (!franjas.length) return [];
+  const cRef = db.doc(`clubs/${clubId}`);
+  const club = { ...((await cRef.get()).data() as Club), id: clubId };
+  const courts = (await cRef.collection('courts').get()).docs.map((d) => ({ ...(d.data() as Court), id: d.id })).filter((c) => c.active !== false);
+  const slots = generateDaySlots(club);
+  const byDate = new Map<string, { bookings: Booking[]; searches: FillSearch[] }>();
+  for (const date of [...new Set(franjas.map((f) => f.date))]) {
+    const [b, s] = await Promise.all([cRef.collection('bookings').where('date', '==', date).get(), cRef.collection('fillSearches').where('date', '==', date).get()]);
+    byDate.set(date, { bookings: b.docs.map((d) => d.data() as Booking), searches: s.docs.map((d) => d.data() as FillSearch) });
+  }
+  return franjas.filter((f) => {
+    const { bookings, searches } = byDate.get(f.date)!;
+    return slots.some((sl) => {
+      if (sl.startMinute < f.fromMinute || sl.startMinute >= f.toMinute || minutesUntil(f.date, sl.startMinute, nowDate) < MIN_LEAD_MINUTES + 15) return false;
+      if (searches.some((s) => s.kind === 'free_slot' && s.status === 'searching' && s.startMinute === sl.startMinute && s.seatsFilled < s.seatsNeeded)) return true;
+      return courts.some((c) => !bookings.some((b) => b.courtId === c.id && overlaps(b, sl.startMinute, sl.endMinute)) && !liveFreeSlotSearch(searches, c.id, sl.startMinute, sl.endMinute));
+    });
+  });
 }
