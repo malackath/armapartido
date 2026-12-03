@@ -35,6 +35,14 @@ Estado: cambio preparado en la Mac (`CorreoMalackath/app/_pruebas/sin-canchas/de
 **Avisos por WhatsApp fuera de las 24 h (plantillas pagas de Meta): no por ahora.** En la demo Ber escribe primero
 y todo va dentro de la ventana gratis. Activar plantillas es gasto: lo decide Ber con la tabla de precios de Meta.
 
+### D-09 · 03/12/2026 · ESPERA a Ber (no bloquea la demo)
+**Crear el proyecto Firebase de producción (`app.armapartido.com`) recién con el primer club piloto.** Necesita
+Blaze (pago por uso, con alerta). Recomendación: esperar; la demo sigue en `armapartido-demo`. Plan en DOMINIOS.md.
+
+### D-10 · 03/12/2026 · recomendada por defecto
+**Subdominios para la demo comercial: `rambla.armapartido.com` (jugador) y `club-demo.armapartido.com` (Mac del
+club).** Sin costo. Se agregan solo con la frase de Ber (DOMINIOS.md §9).
+
 ### D-03 · 03/12/2026 · recomendada por defecto, espera a Ber
 **El jugador de Ber es una cuenta nueva solo de demo, categoría 5ta, que Ber usa en su iPhone.**
 No usa el mail personal de Ber (así se puede reiniciar sin tocar su cuenta real). 5ta es la categoría con más
@@ -90,6 +98,13 @@ El canal WhatsApp llama a las mismas funciones del servidor que la app; el token
 
 ### T-D11 · 03/12/2026 · Duplicados primero
 Por pedido de Ber, T-03 (candado + choques de disponibilidad) es la primera tarea de Codex.
+
+### T-D12 · 03/12/2026 · Dominios: un nivel, un subdominio por proyecto, sesión por subdominio
+Un solo nivel bajo armapartido.com (lo cubre el certificado gratis de Cloudflare). Cada subdominio se engancha a un
+proyecto Pages por nombre (sin comodín) para que demo y producción nunca se crucen. La cuenta se comparte dentro de
+cada entorno; la sesión no se comparte entre subdominios (sin inicio único propio: más código y riesgo, no aporta).
+`api` no hace falta para la app (las callables van por el SDK); se usa solo para puertas HTTP públicas. Detalle en
+DOMINIOS.md.
 
 ## Decisiones anteriores que siguen vigentes (resumen; detalle en CLAUDE.md y project files)
 - Categoría 1ra a 7ma, sin decimales en la UI; "cancha", nunca "pista"; sin afiliaciones FIP/AAP.

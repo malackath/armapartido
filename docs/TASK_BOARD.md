@@ -8,7 +8,7 @@ estado acá en su propio PR y anota en HANDOFF.md. Una tarea = una rama = un PR 
 | Id | Tarea | Dueño | Prio | Depende de | Estado |
 |---|---|---|---|---|---|
 | T-00 | Arreglar `scripts/test-caja.ts` (busca `demo_rec_7`, el anulado es `demo_rec_9`; mejor buscar por `status`) | CX | P1 | — | pendiente |
-| T-01 | Crear `demo/integracion` desde d9thop y unir `4a3ata` (mails, funciones ya publicadas) y `a0m9wx` (contraste); resolver conflictos | CC | P0 | — | pendiente |
+| T-01 | Crear `demo/integracion` desde d9thop y unir `4a3ata` (mails, funciones ya publicadas) y `a0m9wx` (contraste); resolver conflictos | CC | P0 | — | **hecho 03/12** (lint, tsc, build OK; 118/118) |
 | T-02 | Funciones de demo y `huecoSimular` solo con `DEMO_ENV=1` + `club.isDemo`; actuar por ficticios solo staff/plataforma en clubes demo | CX | P0 | T-05 | pendiente |
 | T-03 | **PRIMERO (Ber 03/12)** Candado `slotLocks` + `reservarConCandado()` con `busyUidsAt` (choques de disponibilidad) en todos los caminos del servidor + callables `reservaCrear`/`reservaCancelar` | CX | P0 | T-01 | pendiente |
 | T-03b | `createDirectBooking`/`createCounterBooking`/`cancelBooking` llaman a las callables (misma firma) + mensaje "Ese turno se acaba de ocupar" | CC | P0 | T-03 | pendiente |
@@ -38,6 +38,11 @@ estado acá en su propio PR y anota en HANDOFF.md. Una tarea = una rama = un PR 
 | T-30 | Cambios en el Worker `correo-malackath` (otro proyecto): perfil Armá Partido real en el menú, reenvío firmado a `waEntrada`, `/wa/enviar`; probado con `wrangler dev --remote` sin romper La Gloria, obras ni dentista; publicar solo con frase de Ber | CC | P1 | T-29, D-06 ✓, D-07 | pendiente (publicar solo con frase de Ber) |
 | T-31 | Prueba automática "Los Jacarandás intacto": cargar el escenario Rambla y comprobar que ningún documento de `los_jacarandas` ni `club_del_parque` cambió | CX | P0 | T-06 | pendiente |
 | T-32 | Pantalla Perfil → Avisos → WhatsApp (vincular con código, apagar) | CC | P1 | T-29 | pendiente |
+| T-33 | Palabras reservadas `club` y `club-demo` en `appDelClub.ts` e `index.html`; manifiesto "Armá Partido Club" (`start_url=/?tab=staff`) también para `club` y `club-demo` (junto con T-14) | CC | P1 | — | pendiente |
+| T-34 | CORS de las callables: lista `ORIGENES` por entorno y `onCall({ cors: ORIGENES })` (DOMINIOS §5) | CX | P2 | — | pendiente |
+| T-35 | `APP_URL`, `WALLET_TIRA_URL` y base de Apple Wallet por entorno en `functions/.env` (demo / producción) | CX | P2 | — | pendiente |
+| T-36 | Aplicar pasos P-01 a P-04 de DOMINIOS.md (subdominios de la demo) | CC + BER | P0 | frase de Ber | pendiente |
+| T-37 | Producción: `authDomain` propio en `app.armapartido.com` con reenvío `/__/auth/*` (Google en iPhone) | CC | P2 | D-09 | pendiente |
 | T-20 | Partir el bundle por rol (`import()` de Mostrador/Admin/Plataforma) | CC | P2 | — | pendiente |
 | T-21 | Mover `server.ts`, `@google/genai`, `firebase-applet-config.json` a `_a_borrar/` (sin borrar) | CC | P2 | OK de Ber | pendiente |
 | T-26 | "Hora de la demo" con saltos (+15 min / +1 h) solo para agente y centro de control | CX | P2 | T-12 | pendiente |
