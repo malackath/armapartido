@@ -47,7 +47,7 @@ por la transacción, así que en la demo publicada el "sin duplicaciones" **no**
 | `npx tsx scripts/test-conversacion.ts` | 12/12 OK |
 | `test-planificador`, `test-simulador`, `test-resultados`, `test-parejas-demo` | OK |
 | `test-pareja-fija` 16/16 · `test-sumarse` 13/13 · `test-clientes` 30/30 | OK |
-| `npx tsx scripts/test-caja.ts <carpeta>` | **7 OK y 1 FALLA** ("el anulado no cuenta"): la prueba busca `demo_rec_7` y el recuperado anulado es `demo_rec_9`. El arreglo está en el PR #6 (Codex, T-00), **sin unir** |
+| `npx tsx scripts/test-caja.ts <carpeta>` | **7 OK y 1 FALLA** ("el anulado no cuenta"): la prueba busca `demo_rec_7` y el recuperado anulado es `demo_rec_9`. El arreglo está en el PR #6 (Codex, T-00), **sin unir** (ver §8) |
 | Pruebas de navegador `scripts/verify-*.cjs` | No corridas en esta revisión. `verify-reservas.cjs` (T-03b) y `verify-demo-ia.cjs` (10 escenarios) existen; según HANDOFF 05:00, `verify-demo-ia.cjs` está escrito pero **todavía no tiene una corrida completa registrada** |
 | CI | **No hay** (no existe `.github/`). `npm run check` está en el PR #9, sin unir |
 
@@ -56,7 +56,8 @@ por la transacción, así que en la demo publicada el "sin duplicaciones" **no**
 - `demo/integracion` es la rama de integración (contiene `d9thop`, `a0m9wx`, `4a3ata`, T-03 de Codex y el trabajo de
   Claude Code del 03/12). `main` sigue atrasada (15/11).
 - PR abiertos hacia `demo/integracion`, **sin unir**: #5 (Codex, separar Consulta), #6 (T-00, `test-caja`),
-  #8 (T-14/T-33: las dos instalaciones y la membresía propia), #9 (T-04, `npm run check`).
+  #8 (T-14/T-33: las dos instalaciones y la membresía propia), #9 (T-04, `npm run check`), #10 (esta revisión),
+  #11 (T-15, reglas de la demo), #12 (sincronización), #13 (accesos y plataforma). Orden y resultado combinado: §8.
 - Fuera de la integración siguen `usjiit` (video de Torneos, descartado) y `jhk7er` (sitio web por club).
 
 ## 4. Funcionalidades
@@ -134,12 +135,36 @@ por la transacción, así que en la demo publicada el "sin duplicaciones" **no**
 | R-05b | Cualquier miembro puede responder o bajar por un jugador ficticio | **Abierto**. `canActFor` y `armadoResponder` (`index.ts`) siguen aceptando `isFakePlayer(target)` para cualquier miembro. La otra mitad de T-02 (funciones `demo*` solo con `DEMO_ENV=1` y club demo) sí está (AG11) |
 | R-06 | `new Date()` disperso | Abierto (T-12 no hecha) |
 | R-07 | Bundle de 1,76 MB | Abierto (T-20) |
-| R-08 | Sin CI | Abierto; `npm run check` en PR #9 sin unir |
+| R-08 | Sin CI | Abierto; `npm run check` en PR #9 sin unir (§8) |
 | R-09 | Sobras del prototipo (`server.ts`, `express`, `@google/genai`, `firebase-applet-config.json`) | Abierto, siguen en el repo |
 | R-11 | Caja, torneos, turnos fijos y anotarse en lista de espera desde el cliente | Abierto (cancelar y avisar a la lista de espera ya van por el servidor) |
 | R-12 | El reloj recorre todos los clubes cada minuto | Abierto; el agente solo corre cada 5 min y solo en clubes con agente |
-| R-13 | `test-caja.ts` falla por un id viejo | Abierto en `demo/integracion`; arreglo en PR #6 |
+| R-13 | `test-caja.ts` falla por un id viejo | Abierto en `demo/integracion`; arreglo en PR #6 (§8) |
 | R-14 | **Nuevo**: app vieja publicada con funciones nuevas publicadas | Las reservas de la app vieja no pasan por el candado (ver §1). Se resuelve publicando la app con orden de Ber (T-25) |
+
+## 8. Resultado combinado de los PR (preparado 03/12 a la tarde, sin unir)
+
+Los PR quedaron encadenados por merges (sin rebase ni force-push), en el orden en que conviene unirlos:
+#6 → #9 → #8 → #13 → #12 → #11 → #5 → #10. La rama de este PR (`claude/docs-estado-arquitectura`) contiene todo el
+conjunto. **Nada de esto está en `demo/integracion` ni publicado**: lo de arriba (§1 a §7) sigue describiendo la base.
+
+| Tema | Con el conjunto | Prueba (nube de Claude, emuladores `demo-armapartido`) |
+|---|---|---|
+| `test-caja.ts` (R-13) | Arreglada (#6) y de nuevo dentro de `npm run check` (#9) | `npm run check` → todo OK, 12 pruebas puras |
+| CI (R-08) | `npm run check` y plantilla de PR (#9); sigue sin CI en GitHub | idem |
+| Dos instalaciones y membresía propia (#8) | Manifiestos `rambla` y `clubdemo`; gestión solo con rol confirmado, atada a club y cuenta | `verify-instalaciones.cjs` 23/23 (ventana de 390 px: **no** es un iPhone ni una Mac reales) |
+| Carga del escenario Rambla (#8) | La segunda pasada de borrado borra solo lo que no es del mundo nuevo y se creó antes de terminar de escribirlo | AG12 en `agente.emulator.mjs` |
+| Plataforma (#13, R-15 abajo) | Servidor y app con la misma regla: `admins/{uid}`, mail de plataforma confirmado, o Equipo con el uid de `demo/meta` | reglas 44/44, servidor 43/43, pantallas 27/27, `test-plataforma` 12/12 |
+| Sincronización jugador ↔ Mostrador (#12) | Se usa la membresía propia de #8 | `verify-sync-rambla.cjs` 37/37 |
+| Reglas de la demo (#11, R-01) | Propuesta con `admins` y `demo/meta` cerrados; **sin publicar** | `demo-rambla.sh` 66/66 |
+| Separación de proyectos (#5) | `PROJECT_SCOPE.md`: Consulta queda fuera de este repo; dos instalaciones de Armá Partido (D-11) | solo documentación |
+| Suite del servidor | — | `cd functions && npm test` → salida 0, 151 OK, 0 FALLA |
+| Ensayo completo | — | `verify-demo-ia.cjs` dos veces seguidas, escenario recargado entre corridas: 10/10 y 10/10; 805 reservas vivas, 0 choques |
+
+**R-15 (nuevo).** `esPlataforma` confía en `admins/{uid}` y `demo/meta`. Con las reglas abiertas publicadas en
+`armapartido-demo`, cualquier cuenta con sesión puede escribir los dos y darse el rol de plataforma (reproducido en
+emulador: `riesgo-reglas-abiertas.rules-test.mjs`, 2 de 2). El PR #13 solo no lo resuelve: hace falta publicar las
+reglas del PR #11 (después de T-15b) y las funciones del PR #13, todo con orden de Ber. **Abierto en lo publicado.**
 
 ## 7. Fuentes comprobadas en esta revisión
 | Afirmación | Dónde se comprobó |

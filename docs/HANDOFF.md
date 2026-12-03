@@ -13,6 +13,41 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-03 16:45 (UY) · Claude Code · rama `claude/docs-estado-arquitectura` · PR #10 = conjunto de todos los PR (sin unir, sin publicar)
+
+Pedido de Ber (03/12 15:52): corregir el PR #13 y preparar la integración de #6, #9, #8, #13, #12, #11, #5 y #10 sin
+fusionar, sin rebase ni force-push, sin publicar ni tocar Firebase, Cloudflare, WhatsApp ni servicios publicados.
+
+**Cadena de merges (cada PR trae a los anteriores):** #6 (sin cambios) → #9 une #6 y saca la exclusión de
+`test-caja.ts` → #8 une #9 → #13 une #8 → #12 une #13 → #11 une #12 → #10 une #5 y #11. Al unir en ese orden, cada PR
+muestra solo lo suyo. Conflictos resueltos: `docs/HANDOFF.md` en todos (se quedan todas las entradas, por fecha;
+comprobado que no se perdió ningún renglón de ningún lado), `docs/TASK_BOARD.md` en #11 y #10, `src/App.tsx` en #12
+(se descarta su `ownMembership` y queda la de #8). Arreglos hechos al integrar: en #13, la vuelta a Inicio espera la
+decisión de Plataforma; en #11, `.gitattributes` para que `git diff --check` no marque la diferencia guardada de reglas.
+
+**Pruebas sobre el conjunto (`8f4665c` + esta entrada; nube de Claude, emuladores `demo-armapartido`):**
+- `npm run check` → todo OK (diff check, lint, tsc y build de funciones, build de la app, 12 pruebas puras con
+  `test-caja.ts` y `test-plataforma.ts`).
+- `cd functions && npm test` → salida 0: **151 OK, 0 FALLA** (agente 12/12 con AG12, WhatsApp 15/15).
+- Reglas `accesos.rules-test.mjs` → **44 de 44**; `riesgo-reglas-abiertas.rules-test.mjs` → 2 de 2 pasos del ataque
+  funcionan con reglas abiertas (riesgo de lo publicado). Propuesta de la demo `demo-rambla.sh` → **66 de 66** (en #11,
+  mismas reglas).
+- Con la demo sembrada y Rambla base: `verify-accesos-servidor.mjs` **43 OK, 0 fallas** · `verify-accesos.cjs`
+  **27 OK, 0 fallas** · `verify-instalaciones.cjs` **23 OK, 0 fallas** · `verify-sync-rambla.cjs` **37 OK, 0 fallas**.
+- Ensayo completo `verify-demo-ia.cjs` dos veces seguidas, recargando el escenario entre corridas: corrida 1
+  16:34:32–16:35:52 **10/10**, corrida 2 16:36:06–16:37:39 **10/10**; después de cada una
+  `check-demo-datos.mjs`: 805 reservas vivas, 0 canchas ni jugadores con reservas que se pisan.
+- Salidas y capturas: project files `informes/integracion-2026-12-03/conjunto/`.
+
+**Lo que estas pruebas NO prueban:** instalación ni push en un iPhone o una Mac reales (las "instalaciones" son una
+ventana de 390 px y 1440 px), WhatsApp conectado, ni nada publicado.
+**Riesgo que sigue en lo publicado:** reglas abiertas en `armapartido-demo` (cualquiera se puede dar plataforma
+escribiendo `admins` o `demo/meta`) y funciones viejas que aceptan el mail de plataforma sin confirmar. Se resuelve
+publicando funciones (#13) y reglas (#11, después de T-15b) con orden de Ber.
+**Contratos que cambiaron:** T-D17 ampliada y API_CONTRACTS 2.5 (#13); regla de lectura de `demo/meta`.
+**Siguiente:** Ber aprueba y une en el orden de arriba. Codex: revisar `functions/src/demo.ts` (segunda pasada, #8) y
+`mailPrueba` (#13).
+
 ## 2026-12-03 17:55 (UY) · Claude Code · rama `claude/project-thread-h1t59i` · PR #11 (propuesta local, sin publicar, sin unir)
 
 **Integración:** se unió `claude/project-thread-lkrs28` (PR #12, que trae #13, #8, #9 y #6). Conflictos resueltos:

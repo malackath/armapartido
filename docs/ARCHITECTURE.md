@@ -32,7 +32,7 @@ Lo que dice este archivo describe el código de `demo/integracion`, no lo que es
 ```
 
 - **Una sola app web** para todos los roles. El rol lo da la membresía del club (`clubs/{club}/memberships/{uid}.role`:
-  `admin`, `staff`, `cantina`, `player`) y la lista de mails de plataforma (`VITE_PLATFORM_OWNER_EMAILS`).
+  `admin`, `staff`, `cantina`, `player`); la gestión de la plataforma, la regla de `esPlataforma` (§4).
   "App del jugador" y "app del club" son la misma PWA abierta en pestañas distintas (`home`, `bookings`,
   `matchmaking`, `tournaments`, `profile` / `staff`, `cantina`, `admin`, `platform`).
 - **Tiempo real**: todo lo que se ve se lee con `onSnapshot` de Firestore (≈42 llamadas a `onSnapshot` en `src/services/`).
@@ -105,8 +105,13 @@ docs/                     esta documentación
   para escribir (`isEmailVerified()`).
 - Perfil global `users/{uid}` (categoría única 1–7, género, disponibilidad semanal, preferencias de avisos,
   `avoidUids` privado) y datos privados `users/{uid}/private/*`.
-- Rol por club en `clubs/{club}/memberships/{uid}.role`. Plataforma = mails en `VITE_PLATFORM_OWNER_EMAILS`
-  (cliente) y colección `admins/{uid}` (reglas). En la demo, `plataforma@demo.armapartido.com`.
+- Rol por club en `clubs/{club}/memberships/{uid}.role`. La app lee la membresía PROPIA atada a club y cuenta
+  (`subscribeMyMembership`) y no muestra gestión hasta saber el rol (PR #8, sin unir).
+- Plataforma (T-D17; con los PR #13 y #11, sin unir): la misma regla en el servidor (`esPlataforma`, `marca.ts`) y en
+  la app (`src/lib/plataforma.ts`): `admins/{uid}`; o un mail de plataforma CONFIRMADO; o en la demo la cuenta
+  `plataforma@demo.armapartido.com` solo si su uid es `demo/meta.uids.plataforma`. Esa seguridad depende de que
+  ningún usuario común pueda escribir `admins/{uid}` ni `demo/meta`: `firestore.rules` y la propuesta de reglas de la
+  demo (PR #11) los cierran; las reglas publicadas hoy en `armapartido-demo` son abiertas y no.
 - Demo: 6 cuentas de entrada con un toque (`DEMO_ACCOUNTS` en `src/demo/demoWorld.ts`) con una clave compartida que
   queda visible en el bundle (`VITE_DEMO_PASSWORD`). Son cuentas descartables.
 - Las callables validan rol en el servidor (`requireStaff`, `requireAdmin`, etc. en `functions/src/index.ts`).
