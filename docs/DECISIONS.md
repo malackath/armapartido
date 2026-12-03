@@ -28,7 +28,8 @@ otras demos y publicados con tu frase. Alternativa: dejar WhatsApp para después
 (Club Rambla Pádel, reservas de verdad) cuando esté T-29; hasta entonces sacarlo del menú para que nadie vea una demo
 simulada de Armá Partido. Alternativa: dejarlo como está.
 Estado: cambio preparado en la Mac (`CorreoMalackath/app/_pruebas/sin-canchas/demo.js`, perfil `canchas` con
-`oculto: true`; quien estaba en esa demo vuelve al menú). Sin publicar: espera la frase de Ber en el hilo.
+`oculto: true`; quien estaba en esa demo vuelve al menú). PUBLICADO 03/12 01:40 UY con orden escrita de Ber
+(Worker correo-malackath, versión cd5dc70c; / → 200, /api/resumen → 401). Copia anterior: app/_a_borrar/antes-sin-canchas-20261203/.
 
 ### D-08 · 03/12/2026 · recomendada por defecto
 **Avisos por WhatsApp fuera de las 24 h (plantillas pagas de Meta): no por ahora.** En la demo Ber escribe primero
