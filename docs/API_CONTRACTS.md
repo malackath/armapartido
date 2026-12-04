@@ -152,6 +152,22 @@ mundo de siempre (`buildDemoWorld` alrededor de la hora de Montevideo). Reemplaz
   de demo: la muestra queda en hora aunque nadie entre.
 - Cliente: `demoPonerMuestraEnHora()` y `demoReiniciarMuestra()` en `src/services/demoService.ts`.
 
+### 2.5c Push de avisos — destino y etiqueta (04/12, `functions/src/notify.ts`, `public/firebase-messaging-sw.js`)
+Cambio compatible (solo se agregan campos). Origen: prueba de Ber en el iPhone real (HANDOFF 04/12 10:55).
+- `NotifyParams.searchId?` (servidor): búsqueda de "Falta uno" del aviso. La pasan `runWave` y los invitados
+  (`fill.ts`) y la guardia (`guardia.ts`), siempre con `eventType: 'fill_invite'`.
+- Documento `clubs/{club}/notifications/{id}`: suma `searchId?` cuando el aviso es de una invitación.
+- Push (FCM, `data`): suma `tag` (= id del aviso, igual que `webpush.notification.tag`) y `searchId?`. `data.url` =
+  `pushLink(tab, clubId, searchId)` (`src/lib/invitacionPush.ts`): `/?tab=<tab>&clubId=<club>[&invite=<searchId>]`.
+- Link de la app: `invite=<searchId>` abre esa invitación (primero, resaltada, con "Me sumo" a la vista) o, si ya no
+  está abierta, su estado (`closedInviteState`: ya estás adentro, se completó, venció, dijiste que no). La app saca
+  `invite` de la dirección después de leerlo.
+- Service worker de avisos → app: al tocar con la app abierta manda `postMessage({ type: 'armapartido:abrir', url })`
+  a la ventana y la trae al frente (`client.navigate()` no sirve: la ventana la controla el service worker de la
+  PWA). Con la app cerrada, `clients.openWindow(url)`.
+- Notificación local de la app (aviso nuevo en la bandeja con la app abierta): solo si este dispositivo NO tiene push
+  registrado y activo; si lo tiene, ya le llegó el push del servidor (antes se veían dos).
+
 ### 2.6 Indicadores — `clubs/{club}/kpis/live` (solo servidor; lectura staff/admin)
 ```ts
 interface LiveKpis {

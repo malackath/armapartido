@@ -34,6 +34,8 @@ interface HomeViewProps {
   tournaments: Tournament[];
   fillSearches?: FillSearch[];
   fillInvites?: FillInvite[];
+  /** Invitación pedida por el push que se tocó (FaltaUno.tsx, FillInvitesSection). */
+  focusInvite?: { searchId: string; nonce: number } | null;
   userProfile: UserProfile;
   /** Socios del club: de acá salen las fotos de perfil de los demás jugadores. */
   memberships?: ClubMembership[];
@@ -99,6 +101,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   tournaments,
   fillSearches = [],
   fillInvites = [],
+  focusInvite = null,
   userProfile,
   memberships = [],
   onToast,
@@ -321,7 +324,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       </section>
 
       {/* Invitaciones y resultados van debajo de Reservá (decisión 6 del QA del 17/11): antes empujaban el saludo hacia abajo. */}
-      <FillInvitesSection club={club} invites={fillInvites} searches={fillSearches} matches={proposedMatches} onToast={onToast} />
+      <FillInvitesSection club={club} invites={fillInvites} searches={fillSearches} matches={proposedMatches} onToast={onToast} focus={focusInvite} />
       <InvitacionesOtrosClubes uid={userProfile.uid} onToast={onToast} />
 
       <section>

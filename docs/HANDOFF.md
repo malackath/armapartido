@@ -13,6 +13,49 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-04 10:55 (UY) · Claude Code · rama `claude/push-iphone-destino` · PR abierto (sin publicar)
+**Contexto:** el 04/12 (~09:30) se publicó en `armapartido-demo`, con orden escrita de Ber en el hilo, `demo/integracion`
+`7e2324d` (#14, #15 y #16): funciones (`demoReiniciarMuestra` nueva, 51 actualizadas), app con la clave pública de
+avisos (VAPID generada ese día) y reglas cerradas de Firestore. Índices y Storage sin cambios. Respaldo de lo anterior
+en la Mac (`armapartido/docs/respaldo-publicacion-2026-12-04/`). Ber probó el push en su iPhone y encontró dos problemas.
+
+**Causa 1, dos notificaciones por aviso (con evidencia):** en la base publicada Martín tiene 1 solo documento en
+`fcmTokens` (iOS), cada aviso de Rambla está escrito UNA vez en `notifications` y los registros muestran un solo
+envío por aviso (ni el reloj ni el agente repitieron). La segunda notificación la creaba el teléfono: con la app
+abierta, `App.tsx` (`onNotifications`) veía el aviso nuevo con `pushSent` y llamaba a `showServiceWorkerNotification`.
+No se pisaban porque el push usaba como etiqueta el tipo de aviso (el servidor mandaba `tag` solo en
+`webpush.notification` y el service worker lo leía de `data`) y la local el id del aviso.
+**Arreglo:** la app muestra la notificación local solo si ese dispositivo no tiene push registrado y activo (el cartel
+interno sigue); el servidor manda `tag` también en `data` y el service worker usa el id del aviso como etiqueta.
+
+**Causa 2, el toque no abre la invitación:** el link del push era `/?tab=matchmaking&clubId=rambla_padel`, sin la
+búsqueda, y la app no leía ningún dato de invitación. Además, con la app abierta (aunque sea en segundo plano), el
+service worker de avisos llamaba a `client.navigate()`, que falla porque esa ventana la controla el service worker de
+la PWA: solo traía la app al frente en la pantalla en que estaba. Y si la invitación ya no estaba abierta (el
+partido se completó), no se mostraba nada.
+**Arreglo:** `searchId` en el aviso, en el push y en el link (`&invite=`); el service worker le pasa el destino a la app
+abierta por mensaje (`armapartido:abrir`) o la abre en el destino; la app pone esa invitación primero, resaltada y con
+"Me sumo" a la vista, o muestra su estado si ya cerró. Contrato: API_CONTRACTS §2.5c; decisión T-D19.
+
+**Pruebas:** `npx tsx scripts/test-push.ts` **14/14** (con el service worker anterior fallan PU11, PU12 y PU14);
+`node scripts/verify-push-invitacion.cjs` en emuladores con reglas cerradas, pantalla de iPhone: **6/6** (link del
+push con la app cerrada, mensaje del service worker con la app abierta, "Me sumo", "Ya estás en este partido", sin
+errores); `npm run check` todo OK (incluye test-push); `cd functions && npm test` **194 OK, salida 0**.
+La supresión de la notificación local no se puede probar en emuladores (no hay token de FCM sin red): se valida en el
+iPhone.
+
+**Validación pendiente en el iPhone de Ber (después de publicar este PR, con su orden):** un aviso = una notificación
+(con la app abierta y con el iPhone bloqueado); tocarla abre la invitación exacta con "Me sumo" a la vista; aceptar se
+ve en la Mac (Mostrador); tocar un aviso viejo muestra su estado.
+
+**Otros:** `scripts/abrir-demo-local.sh` levanta la demo en la compu (emuladores con reglas cerradas, siembra y Rambla).
+Queda para revisar aparte la prueba del servidor de "Solo mis jugadores" que falla en producción (ningún club demo la
+usa; ya estaba publicada).
+
+**Toca zona de Codex:** `functions/src/notify.ts`, `fill.ts`, `guardia.ts` (solo pasar `searchId` y la etiqueta).
+
+---
+
 ## 2026-12-04 08:55 (UY) · Claude Code · rama `claude/escenario-rambla-horario` · PR #15 (abierto; unir después del #14)
 
 **Coordinación con Codex:** por pedido de Ber (04/12 08:09) Claude Code toca archivos de la zona de Codex:

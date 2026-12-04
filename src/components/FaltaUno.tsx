@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { DEFAULT_ALERT_PREFS, type AlertPrefs, type Club, type FillInvite, type FillSearch, type ProposedMatch, type UserProfile, type WeeklyInvites } from '../types/padel';
 import { formatCategory, formatDateFriendly, formatMinutes, formatUYU, getTodayISO, MAX_CATEGORY } from '../lib/padelUtils';
 import { chooseFillOutcome, claimFillSeat, declineFillInvite, dropFromMatch, updateAlertPrefs } from '../services/firestoreService';
@@ -6,6 +6,7 @@ import { categoryRangeLabel, categoryWindow, fillLinkUrl, mapsUrl, shareMessage,
 import { BrandIcon } from './BrandIcon';
 import { isVirtualUid } from '../demo/escenarios/jugadores';
 import { VirtualChip } from './demo/VirtualChip';
+import { closedInviteState } from '../lib/invitacionPush';
 
 // Pantallas de "Falta uno" (vista previa aprobada: Paddle.URU/docs/falta-uno-pantallas.png).
 
@@ -152,34 +153,73 @@ export const FillInviteCard: React.FC<{
   );
 };
 
-/** Lista de invitaciones abiertas del jugador (va arriba en Inicio y en Armar partido). */
+/**
+ * Lista de invitaciones abiertas del jugador (va arriba en Inicio y en Armar partido).
+ * `focus` (04/12/2026): la invitación del push que se tocó va primero, resaltada y a la vista con "Me sumo"; si ya
+ * no está abierta, se muestra su estado (completo, vencida, ya estás adentro).
+ */
 export const FillInvitesSection: React.FC<{
   club: Club;
   invites: FillInvite[];
   searches: FillSearch[];
   matches: ProposedMatch[];
   onToast: (msg: string) => void;
-}> = ({ club, invites, searches, matches, onToast }) => {
+  focus?: { searchId: string; nonce: number } | null;
+}> = ({ club, invites, searches, matches, onToast, focus }) => {
   const today = getTodayISO();
-  const open = invites.filter((i) => {
+  const isOpen = (i: FillInvite) => {
     if (i.status !== 'sent' || i.date < today) return false;
     const s = searches.find((x) => x.id === i.searchId);
     return !s || s.status === 'searching';
-  });
-  if (open.length === 0) return null;
+  };
+  const focused = focus ? invites.find((i) => i.searchId === focus.searchId) : undefined;
+  const open = invites.filter(isOpen).sort((a, b) => (a.searchId === focus?.searchId ? -1 : b.searchId === focus?.searchId ? 1 : 0));
+  const focusedClosed = focused && !isOpen(focused) ? closedInviteState(focused, searches.find((x) => x.id === focused.searchId), today) : null;
+  const loaded = !!focused;
+
+  // Lleva la invitación pedida a la vista, una vez por toque en el push (nonce).
+  useEffect(() => {
+    if (!focus || !loaded) return;
+    const t = window.setTimeout(() => {
+      document.querySelector(`[data-invite-focus="${CSS.escape(focus.searchId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 150);
+    return () => window.clearTimeout(t);
+  }, [focus?.nonce, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (open.length === 0 && !focusedClosed) return null;
   return (
     <section className="space-y-6">
+      {focused && focusedClosed && (
+        <div
+          data-invite-focus={focused.searchId}
+          data-testid="invitacion-estado"
+          className={`scroll-mt-24 flex gap-2.5 rounded-2xl p-3.5 ${focusedClosed.tone === 'ok' ? 'bg-[#e3f5ea] text-[#1e6b3a]' : 'bg-wait-bg text-wait'}`}
+        >
+          <span aria-hidden>{focusedClosed.tone === 'ok' ? '✓' : '◷'}</span>
+          <div>
+            <strong className="block text-[15px]">{focusedClosed.title}</strong>
+            {when(focused.date, focused.startMinute, focused.endMinute)} · {focused.courtName}. {focusedClosed.text}
+          </div>
+        </div>
+      )}
       {open.map((inv) => {
         const s = searches.find((x) => x.id === inv.searchId);
+        const isFocus = inv.searchId === focus?.searchId;
         return (
-          <FillInviteCard
+          <div
             key={inv.id}
-            club={club}
-            invite={inv}
-            search={s}
-            match={s ? matches.find((m) => m.id === s.matchId) : undefined}
-            onToast={onToast}
-          />
+            data-invite-focus={inv.searchId}
+            data-testid={isFocus ? 'invitacion-pedida' : undefined}
+            className={isFocus ? 'scroll-mt-24 rounded-2xl ring-2 ring-brand ring-offset-4' : undefined}
+          >
+            <FillInviteCard
+              club={club}
+              invite={inv}
+              search={s}
+              match={s ? matches.find((m) => m.id === s.matchId) : undefined}
+              onToast={onToast}
+            />
+          </div>
         );
       })}
     </section>

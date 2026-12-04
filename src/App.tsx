@@ -91,15 +91,23 @@ const VALID_TABS: ActiveTab[] = [
   'profile',
 ];
 
-function getInitialDeepLink(): { tab: ActiveTab; clubId: string } {
-  if (typeof window === 'undefined') return { tab: 'home', clubId: '' };
-  const params = new URLSearchParams(window.location.search);
+/**
+ * Destino de un link o de un push: pantalla, club e invitación de "Falta uno" (`invite` = id de la búsqueda,
+ * 04/12/2026). Lo usan la carga inicial y el mensaje 'armapartido:abrir' del service worker de avisos.
+ */
+export function parseDeepLink(search: string): { tab: ActiveTab; clubId: string; invite: string } {
+  const params = new URLSearchParams(search);
   const rawTab = params.get('tab') as ActiveTab | null;
-  const rawClub = params.get('clubId') || '';
   return {
     tab: rawTab && VALID_TABS.includes(rawTab) ? rawTab : 'home',
-    clubId: rawClub,
+    clubId: params.get('clubId') || '',
+    invite: params.get('invite') || '',
   };
+}
+
+function getInitialDeepLink(): { tab: ActiveTab; clubId: string; invite: string } {
+  if (typeof window === 'undefined') return { tab: 'home', clubId: '', invite: '' };
+  return parseDeepLink(window.location.search);
 }
 
 export default function App() {
@@ -119,6 +127,43 @@ export default function App() {
   const [activeClubId, setActiveClubId] = useState<string>(initialDeepLink.clubId || fillLink?.clubId || '');
   const [perspectiveRole, setPerspectiveRole] = useState<PerspectiveRole>('player');
   const [activeTab, setActiveTab] = useState<ActiveTab>(initialDeepLink.tab);
+  // Invitación que pidió ver el push que se tocó (se muestra primero y resaltada; si ya no está abierta, su estado).
+  const [focusInvite, setFocusInvite] = useState<{ searchId: string; nonce: number } | null>(
+    initialDeepLink.invite ? { searchId: initialDeepLink.invite, nonce: Date.now() } : null
+  );
+
+  // El destino del push ya se tomó: se saca `invite` de la dirección para que recargar no lo repita.
+  useEffect(() => {
+    if (!initialDeepLink.invite || typeof window === 'undefined') return;
+    const u = new URL(window.location.href);
+    u.searchParams.delete('invite');
+    window.history.replaceState(window.history.state, '', u.toString());
+  }, [initialDeepLink.invite]);
+
+  // Toque en un push con la app ya abierta (aunque esté en segundo plano): el service worker de avisos no puede
+  // navegar una ventana que controla el de la PWA, así que manda el destino por mensaje (firebase-messaging-sw.js).
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onMsg = (ev: MessageEvent) => {
+      const d = ev.data as { type?: string; url?: string } | null;
+      if (!d || d.type !== 'armapartido:abrir' || typeof d.url !== 'string') return;
+      let target: URL;
+      try {
+        target = new URL(d.url, window.location.origin);
+      } catch {
+        return;
+      }
+      if (target.origin !== window.location.origin) return;
+      const link = parseDeepLink(target.search);
+      if (link.clubId) setActiveClubId(link.clubId);
+      setActiveTab(link.tab);
+      if (link.invite) setFocusInvite({ searchId: link.invite, nonce: Date.now() });
+      window.scrollTo({ top: 0 });
+    };
+    navigator.serviceWorker.addEventListener('message', onMsg);
+    navigator.serviceWorker.startMessages?.();
+    return () => navigator.serviceWorker.removeEventListener('message', onMsg);
+  }, []);
 
   // Demo: la cuenta elegida con un toque entra directo a su pantalla (dueño → Admin, mostrador → Mostrador…).
   useEffect(() => {
@@ -150,6 +195,12 @@ export default function App() {
   const [friends, setFriends] = useState<UserFriend[]>([]);
   const [fcmTokens, setFcmTokens] = useState<UserFcmToken[]>([]);
   const [currentFcmTokenId, setCurrentFcmTokenId] = useState<string | null>(null);
+  // ¿Este dispositivo recibe el push del servidor? Si sí, no se muestra además una notificación local del mismo
+  // aviso (04/12/2026: en el iPhone llegaban dos por aviso con la app abierta).
+  const pushHereRef = useRef(false);
+  useEffect(() => {
+    pushHereRef.current = !!currentFcmTokenId && fcmTokens.some((t) => t.id === currentFcmTokenId && t.enabled);
+  }, [currentFcmTokenId, fcmTokens]);
   const [discoverablePlayers, setDiscoverablePlayers] = useState<DiscoverablePlayer[]>([]);
   const [invitePreset, setInvitePreset] = useState<MatchInvitePreset | null>(null);
   const [bookingPreset, setBookingPreset] = useState<BookingPreset | null>(null);
@@ -408,13 +459,18 @@ export default function App() {
               seenNotifIdsRef.current.add(item.id);
               if (!item.read && item.recipientUid === authUser.uid && item.pushSent) {
                 showToast(`${item.title} · ${item.body}`);
-                void showServiceWorkerNotification({
-                  title: item.title,
-                  body: item.body,
-                  eventType: item.eventType,
-                  clubId: item.clubId,
-                  tag: item.id,
-                });
+                // El servidor ya le mandó el push a este dispositivo: una segunda notificación local lo duplicaba.
+                // Solo se muestra la local en un dispositivo sin push registrado (misma etiqueta = el id del aviso).
+                if (!pushHereRef.current) {
+                  void showServiceWorkerNotification({
+                    title: item.title,
+                    body: item.body,
+                    eventType: item.eventType,
+                    clubId: item.clubId,
+                    tag: item.id,
+                    searchId: item.searchId,
+                  });
+                }
               }
             }
           }
@@ -707,6 +763,7 @@ export default function App() {
                 tournaments={tournaments}
                 fillSearches={fillSearches}
                 fillInvites={myFillInvites}
+                focusInvite={focusInvite}
                 userProfile={userProfile}
                 memberships={memberships}
                 onToast={showToast}
@@ -757,6 +814,7 @@ export default function App() {
                 invitePreset={invitePreset}
                 fillSearches={fillSearches}
                 fillInvites={myFillInvites}
+                focusInvite={focusInvite}
                 userProfile={userProfile}
                 onProfileUpdated={setUserProfile}
                 onToast={showToast}

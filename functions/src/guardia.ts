@@ -119,6 +119,7 @@ export async function tryStandbys(clubId: string, searchId: string, nowDate = ne
       eventType: 'fill_invite',
       title: `Entraste de suplente · ${formatDateFriendly(s.date, false)} ${formatMinutes(s.startMinute)}`,
       body: `Se bajó alguien y entraste vos, como pediste. ${s.courtName}, tu parte: $${s.pricePerPlayer}. Si no podés, tocá "No puedo ir".`,
+      searchId,
     });
   }
   return entered;
