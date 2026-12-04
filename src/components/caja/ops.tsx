@@ -20,7 +20,8 @@ const EMPTY: ClubOps = { ready: false, products: [], consumptions: [], cashDays:
 
 /** Se suscribe a productos, consumos, cajas, turnos fijos, recuperados, informes y todos los cobros. */
 /** `cantinaOnly`: para la persona de cantina, sin turnos fijos, recuperados ni informes (no tiene permiso). */
-export function useClubOps(clubId: string | undefined, cantinaOnly = false): ClubOps {
+/** `conInformes`: el Mostrador no usa los informes del mes y el encargado no puede leerlos (reglas: solo admin). */
+export function useClubOps(clubId: string | undefined, cantinaOnly = false, conInformes = true): ClubOps {
   const [ops, setOps] = useState<ClubOps>(EMPTY);
   useEffect(() => {
     if (!clubId) return;
@@ -32,11 +33,11 @@ export function useClubOps(clubId: string | undefined, cantinaOnly = false): Clu
       onCashDays: set('cashDays'),
       onFixed: cantinaOnly ? undefined : set('fixed'),
       onRecoveries: cantinaOnly ? undefined : set('recoveries'),
-      onReports: cantinaOnly ? undefined : set('reports'),
+      onReports: cantinaOnly || !conInformes ? undefined : set('reports'),
       onAllPayments: set('allPayments'),
     }, cantinaOnly);
     return () => subs.forEach((u) => u());
-  }, [clubId, cantinaOnly]);
+  }, [clubId, cantinaOnly, conInformes]);
   return ops;
 }
 

@@ -150,6 +150,14 @@ confirmado; `demo/{docId}`: solo lectura con sesión, nadie escribe desde el cel
 **Las reglas publicadas en `armapartido-demo` son abiertas** (cualquiera con sesión escribe todo): ahí el PR #13 solo
 NO resuelve el riesgo. Hace falta además publicar reglas que cierren esas dos fuentes (PR #11), con orden de Ber.
 
+### T-D18 · 04/12/2026 · El reinicio de Los Jacarandás y Club del Parque pasa al servidor (T-15b)
+El celular ya no escribe la muestra ni `demo/meta`. La callable `demoReiniciarMuestra` (API_CONTRACTS §2.5b) rearma
+los dos clubes con el Admin SDK: al entrar (si pasaron 2 h u otro día), con el botón "Reiniciar demo" (solo dueña de
+Los Jacarandás o plataforma) y desde el reloj. Mismo comportamiento que antes para quien usa la demo. Los uids
+sembrados de `demo/meta` quedan fijos. `seed-demo.ts` en emuladores escribe la muestra con el Admin SDK (no hace
+falta abrir reglas). Con esto la propuesta de reglas cerradas (PR #11) ya no rompe las demos existentes; publicarla
+sigue esperando orden de Ber.
+
 ## Decisiones anteriores que siguen vigentes (resumen; detalle en CLAUDE.md y project files)
 - Categoría 1ra a 7ma, sin decimales en la UI; "cancha", nunca "pista"; sin afiliaciones FIP/AAP.
 - Reserva gratis y se paga en el club; Mercado Pago opcional por club (hoy simulado).

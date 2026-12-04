@@ -7,6 +7,11 @@
  *
  * Crea las cuentas de DEMO_ACCOUNTS si no existen (todas con DEMO_PASSWORD), guarda sus uids en demo/meta
  * y vuelve a cargar el club. La contraseña nunca va en el repo: se pasa por variable de entorno.
+ *
+ * T-15b (04/12/2026): en emuladores los datos se escriben con el Admin SDK, como el servidor (functions/src/muestra.ts),
+ * así la carga anda también con las reglas cerradas de la demo (sin abrirlas). Contra el proyecto real el camino
+ * viejo (SDK del cliente) choca con esas reglas: ahí la muestra la rearma el servidor (demoReiniciarMuestra) y las
+ * cuentas nuevas se crean con este script, pero `demo/meta` hay que escribirlo con el Admin SDK (ver docs/T-15b).
  */
 import { readFileSync } from 'node:fs';
 import { initializeApp } from 'firebase/app';
@@ -61,6 +66,18 @@ async function main() {
   for (const a of DEMO_ACCOUNTS) {
     uids[a.key] = await ensureAccount(a.email, a.name);
     await signOut(auth);
+  }
+  if (emulators) {
+    // Admin SDK contra el emulador: no pasa por las reglas (igual que el servidor) y no hace falta abrirlas.
+    process.env.FIRESTORE_EMULATOR_HOST ??= '127.0.0.1:8080';
+    process.env.GCLOUD_PROJECT ??= 'demo-armapartido';
+    const { db: adminDb } = await import('../functions/src/admin');
+    const { reiniciarMuestra } = await import('../functions/src/muestra');
+    await adminDb.doc('demo/meta').set({ uids, refreshingAt: null }, { merge: true });
+    const r = await reiniciarMuestra({ forzar: true, motivo: 'seed-demo' });
+    if (!r.hecho) throw new Error(`No se pudo cargar la muestra: ${r.razon}`);
+    console.log(`Listo: ${r.escritos} documentos cargados, ${r.borrados} borrados.`);
+    process.exit(0);
   }
   await signInWithEmailAndPassword(auth, DEMO_ACCOUNTS[0].email, password!);
   const res = await resetDemoWorld(db, uids, (m) => console.log('  ' + m));

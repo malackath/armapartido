@@ -115,6 +115,30 @@ debe poder escribirlas (firestore.rules: `match /demo/{docId}` solo lectura con 
 | `demoAvisoPrueba` | clubId | aviso real (bandeja + push) a la cuenta "Vos" |
 | `demoWhatsapp` | clubId, texto?, botonId? | probador de WhatsApp (ver §2.8) |
 
+### 2.5b Reinicio de la muestra — callable `demoReiniciarMuestra` (T-15b, 04/12, `functions/src/muestra.ts`)
+Rearma **solo** Los Jacarandás (`los_jacarandas`) y Club del Parque (`club_del_parque`) con el Admin SDK, con el mismo
+mundo de siempre (`buildDemoWorld` alrededor de la hora de Montevideo). Reemplaza a `refreshDemoIfStale` y
+`resetDemoWorld` del celular, que con las reglas cerradas (PR #11) ya no pueden escribir. Rambla no se toca
+(sigue con `demoEscenarioCargar`).
+
+| Entrada | Quién | Efecto | Respuesta |
+|---|---|---|---|
+| `{ forzar: false }` (o vacío) | cualquier cuenta con sesión (la app la llama al entrar a la demo) | rearma solo si la muestra está vencida: más de 2 h, otro día en Montevideo o nunca armada | `{ hecho: true, escritos, borrados, motivo: 'al_entrar:<uid>' }` o `{ hecho: false, razon: 'en_hora' \| 'ocupado' \| 'sin_meta' }` |
+| `{ forzar: true }` (botón "Reiniciar demo") | plataforma (`esPlataforma`) o la dueña de Los Jacarandás (`clubs/los_jacarandas.ownerUid`) | rearma aunque esté en hora | `{ hecho: true, …, motivo: 'manual:<uid>' }`; si no tiene permiso, `permission-denied` |
+
+- Errores: sin sesión `unauthenticated`; fuera del entorno de demo `failed-precondition` ("El reinicio de la demo está
+  apagado en este entorno."). Entorno de demo = `DEMO_ENV=1` **y** proyecto `armapartido-demo` o emuladores; en un
+  proyecto de clubes reales nunca corre.
+- Candado: `demo/meta.refreshingAt` (3 min, en una transacción): dos visitas a la vez no rearman dos veces. Si falla a
+  mitad se suelta el candado.
+- Escribe primero y borra después (lo viejo que no es del mundo nuevo, y lo creado mientras se escribía); quien mira
+  nunca ve el club vacío. Defensa: si el mundo quisiera escribir en otro club, corta con error.
+- `demo/meta`: cambia solo `resetAt`, `resetBy` (`al_entrar:<uid>` \| `manual:<uid>` \| `reloj` \| `seed-demo`),
+  `clubId` y el candado `refreshingAt`. **Los `uids` sembrados no cambian** (son fuente de autorización, T-D17).
+- El reloj (`armadoReloj`, cada minuto) llama `reiniciarMuestra({ forzar: false, motivo: 'reloj' })` en el entorno
+  de demo: la muestra queda en hora aunque nadie entre.
+- Cliente: `demoPonerMuestraEnHora()` y `demoReiniciarMuestra()` en `src/services/demoService.ts`.
+
 ### 2.6 Indicadores — `clubs/{club}/kpis/live` (solo servidor; lectura staff/admin)
 ```ts
 interface LiveKpis {
