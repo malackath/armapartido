@@ -69,6 +69,8 @@ import { TournamentsView } from './components/TournamentsView';
 import { PAGE_CONTAINER } from './lib/layout';
 import { clubAppKey, currentAppKey, currentClubSlug, shortClubName } from './lib/appDelClub';
 import { aplicarMarcaDelClub, clubConMarca, conTextosDeMarca, marcaClub } from './lib/marcaClub';
+import { esPlataformaCliente } from './lib/plataforma';
+import { leerSenalesPlataforma } from './services/plataformaService';
 
 const PLATFORM_OWNER_EMAILS = (import.meta.env.VITE_PLATFORM_OWNER_EMAILS || '')
   .split(',')
@@ -345,12 +347,33 @@ export default function App() {
     }
   }, [activeClub]);
 
-  const isPlatformOwner = useMemo(() => {
-    if (!authUser) return false;
-    // Solo las cuentas listadas en VITE_PLATFORM_OWNER_EMAILS ven la gestión de la plataforma.
-    // Ser dueño de un club da acceso a la administración de ese club, no a la plataforma.
-    return !!authUser.email && PLATFORM_OWNER_EMAILS.includes(authUser.email.toLowerCase());
+  // Gestión de la plataforma: misma regla que `esPlataforma` del servidor (src/lib/plataforma.ts, auditoría 03/12/2026).
+  // Ser dueño de un club da acceso a la administración de ese club, no a la plataforma. La cuenta Equipo de la demo
+  // entra solo si su uid es el sembrado en demo/meta: una cuenta nueva con ese mail (sin confirmar) no ve Plataforma.
+  // El resultado queda atado al uid: si cambia la sesión, vuelve a "no" hasta terminar de leer.
+  const [platformCheck, setPlatformCheck] = useState<{ uid: string; ok: boolean } | null>(null);
+  useEffect(() => {
+    if (!authUser) return;
+    let vivo = true;
+    void leerSenalesPlataforma(db, authUser.uid, authUser.email, DEMO_MODE).then(({ hasAdminDoc, seededPlatformUid }) => {
+      if (!vivo) return;
+      const ok = esPlataformaCliente({
+        uid: authUser.uid,
+        email: authUser.email,
+        emailVerified: authUser.emailVerified,
+        demoMode: DEMO_MODE,
+        ownerEmails: PLATFORM_OWNER_EMAILS,
+        seededPlatformUid,
+        hasAdminDoc,
+      });
+      setPlatformCheck({ uid: authUser.uid, ok });
+    });
+    return () => {
+      vivo = false;
+    };
   }, [authUser]);
+  const platformReady = !!authUser && platformCheck?.uid === authUser.uid;
+  const isPlatformOwner = platformReady && !!platformCheck?.ok;
 
   // Subscribe to all operational collections of the active club
   useEffect(() => {
@@ -495,10 +518,12 @@ export default function App() {
   };
   const activeTabAllowed = !(activeTab in gestionAllowed) || (gestionAllowed[activeTab] === true && (myMembershipReady || isPlatformOwner || activeClub?.ownerUid === authUid));
   useEffect(() => {
-    if (!authUser || !activeClub || !myMembershipReady) return;
+    // Espera también la decisión de Plataforma (se lee de admins/demo/meta): si no, ?tab=platform volvería a Inicio
+    // antes de saber que la cuenta Equipo sí puede.
+    if (!authUser || !activeClub || !myMembershipReady || !platformReady) return;
     if (gestionAllowed[activeTab] === false) setActiveTab('home');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authUser, activeClub, myMembershipReady, activeTab, canAccessStaff, canAccessAdmin, canAccessControl, canAccessCantina, isPlatformOwner]);
+  }, [authUser, activeClub, myMembershipReady, platformReady, activeTab, canAccessStaff, canAccessAdmin, canAccessControl, canAccessCantina, isPlatformOwner]);
 
   // La vista de gestión se deriva de la sección abierta, solo si la cuenta puede verla: no hay selector de rol a la vista.
   useEffect(() => {
