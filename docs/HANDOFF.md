@@ -13,6 +13,26 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-04 11:30 (UY) · Claude Code · rama `claude/push-segundo-plano` · PR abierto (sin publicar)
+**Publicado antes (orden de Ber en el hilo, 04/12 10:59):** #17 fusionado en `demo/integracion` (`d9d20aa`), funciones
+(52 actualizadas) y app (Pages `78aed5e7`) en `armapartido-demo`; VAPID, reglas, índices, DNS, WhatsApp y Resend sin
+cambios. Registro en la Mac: `docs/demo-publicaciones.md` y `docs/respaldo-publicacion-2026-12-04/resultados-pruebas-iphone.md`.
+**Pruebas reales en el iPhone de Ber (confirmadas por Ber, invitaciones nuevas, Centro de control abierto en la Mac):**
+1. App abierta: 1 notificación (1 aviso, 1 envío). OK.
+2. iPhone bloqueado: 1 notificación. OK.
+3. App en segundo plano: vuelve al frente en Inicio, no abre la invitación. **FALLA** → este PR.
+4. App cerrada: abre la invitación centrada con "Me sumo" a la vista. OK.
+5. Me sumo: "¡Adentro!" en el iPhone y "Martín Silva se sumó (1/4)" en el Centro de control de la Mac. OK.
+6. Aviso viejo (búsqueda completada): muestra el estado. OK, pero Ber pidió que se vea más → ventana (este PR).
+**Hecho en este PR:** destino guardado en Cache Storage para la app que vuelve del segundo plano; estado como ventana
+con vidrio rojo esmerilado (vista previa aprobada por Ber, "impecable"). Contrato: API_CONTRACTS §2.5c; T-D20.
+**Pruebas:** `npx tsx scripts/test-push.ts` 15/15; `node scripts/verify-push-invitacion.cjs` en emuladores 8/8
+(suma PI3b volver del segundo plano y PI5b cerrar la ventana); `npm run check` todo OK.
+**Pendiente:** publicar con orden de Ber y repetir en el iPhone las pruebas 3 y 6. Tocar un aviso cuya búsqueda ya
+no existe (por ejemplo, después de recargar el escenario) abre Armar partido sin estado: menor, solo pasa en la demo.
+
+---
+
 ## 2026-12-04 10:55 (UY) · Claude Code · rama `claude/push-iphone-destino` · PR abierto (sin publicar)
 **Contexto:** el 04/12 (~09:30) se publicó en `armapartido-demo`, con orden escrita de Ber en el hilo, `demo/integracion`
 `7e2324d` (#14, #15 y #16): funciones (`demoReiniciarMuestra` nueva, 51 actualizadas), app con la clave pública de

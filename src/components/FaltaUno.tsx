@@ -176,29 +176,60 @@ export const FillInvitesSection: React.FC<{
   const open = invites.filter(isOpen).sort((a, b) => (a.searchId === focus?.searchId ? -1 : b.searchId === focus?.searchId ? 1 : 0));
   const focusedClosed = focused && !isOpen(focused) ? closedInviteState(focused, searches.find((x) => x.id === focused.searchId), today) : null;
   const loaded = !!focused;
+  // El estado de una invitación cerrada va en una ventana encima de la pantalla (pedido de Ber, 04/12/2026: "como
+  // un modal", fondo de vidrio rojo esmerilado). Se cierra una vez por toque en el push (nonce).
+  const [closedSeen, setClosedSeen] = useState<number | null>(null);
+  const showClosed = !!(focus && focused && focusedClosed && closedSeen !== focus.nonce);
 
   // Lleva la invitación pedida a la vista, una vez por toque en el push (nonce).
   useEffect(() => {
-    if (!focus || !loaded) return;
+    if (!focus || !loaded || focusedClosed) return;
     const t = window.setTimeout(() => {
       document.querySelector(`[data-invite-focus="${CSS.escape(focus.searchId)}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 150);
     return () => window.clearTimeout(t);
   }, [focus?.nonce, loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (open.length === 0 && !focusedClosed) return null;
+  if (open.length === 0 && !showClosed) return null;
+  const cerrar = () => {
+    if (focus) setClosedSeen(focus.nonce);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   return (
     <section className="space-y-6">
-      {focused && focusedClosed && (
+      {showClosed && focused && focusedClosed && (
         <div
-          data-invite-focus={focused.searchId}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="invitacion-estado-titulo"
           data-testid="invitacion-estado"
-          className={`scroll-mt-24 flex gap-2.5 rounded-2xl p-3.5 ${focusedClosed.tone === 'ok' ? 'bg-[#e3f5ea] text-[#1e6b3a]' : 'bg-wait-bg text-wait'}`}
+          className={`fixed inset-0 z-[80] flex items-center justify-center p-5 backdrop-blur-md backdrop-saturate-150 ${focusedClosed.tone === 'ok' ? 'bg-green-600/25' : 'bg-red-600/30'}`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) cerrar();
+          }}
         >
-          <span aria-hidden>{focusedClosed.tone === 'ok' ? '✓' : '◷'}</span>
-          <div>
-            <strong className="block text-[15px]">{focusedClosed.title}</strong>
-            {when(focused.date, focused.startMinute, focused.endMinute)} · {focused.courtName}. {focusedClosed.text}
+          <div
+            className={`w-full max-w-sm rounded-[20px] border-[3px] bg-white px-5 pb-4 pt-6 text-center shadow-2xl ${focusedClosed.tone === 'ok' ? 'border-[#1e6b3a]' : 'border-wait'}`}
+          >
+            <div
+              aria-hidden
+              className={`mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full text-[28px] font-bold ${focusedClosed.tone === 'ok' ? 'bg-[#e3f5ea] text-[#1e6b3a]' : 'bg-wait-bg text-wait'}`}
+            >
+              {focusedClosed.tone === 'ok' ? '✓' : '✕'}
+            </div>
+            <h2 id="invitacion-estado-titulo" className="text-[22px] font-bold leading-tight text-ink">
+              {focusedClosed.title}
+            </h2>
+            <p className="mt-1.5 font-semibold text-brand">
+              {when(focused.date, focused.startMinute, focused.endMinute)} · {focused.courtName}
+            </p>
+            <p className="mt-2.5 text-[15px] leading-snug text-ink/75">{focusedClosed.text}</p>
+            <button type="button" onClick={cerrar} className="mt-5 w-full rounded-xl bg-action px-4 py-3 text-[16px] font-semibold text-on-action hover:brightness-95">
+              {focusedClosed.tone === 'ok' ? 'Ver mi partido' : 'Ver otros partidos que buscan gente'}
+            </button>
+            <button type="button" onClick={cerrar} className="mt-1 w-full rounded-xl px-4 py-2.5 text-[15px] font-semibold text-brand">
+              Cerrar
+            </button>
           </div>
         </div>
       )}
