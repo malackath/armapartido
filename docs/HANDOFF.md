@@ -13,6 +13,25 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-04 08:20 (UY) · Claude Code · rama `claude/T-15b-reinicio-servidor` · PR #14 (abierto; NO listo)
+
+**Ensayos de Rambla con reglas cerradas (punto 5 de la revisión de Ber), commit probado `40c2fce`:**
+- Emuladores `demo-armapartido` con `firebase.demo-cerrada.json`; demo sembrada con el Admin SDK 08:01:04; escenario
+  base recargado antes de cada corrida.
+- Corrida 1 08:01:16–08:02:47: `verify-demo-ia.cjs` **9/10** (FALLA 4: "Me sumo" no dejó a Martín en el partido en
+  30 s). `check-demo-datos.mjs`: 791 reservas vivas, 0 canchas y 0 jugadores con reservas que se pisan.
+- Corrida 2 08:02:53–08:05:05: **8/10** (FALLA 3: a Martín no le llegó la invitación en 60 s; FALLA 4 por eso).
+  `check-demo-datos.mjs`: 791 reservas vivas, 0 y 0.
+- Causa (no son las reglas): a las 8:01 la cancha objetivo es las 11:00 y la ventana de categorías sale 5ta–6ta;
+  el motor toma como centro la 6ta (`Math.round(5.5)`), así que los 13 de 6ta van antes que Martín (5ta, puesto 14) y
+  la 1ra tanda es de 12. El 03/12 a las 16:34 pasó 10/10 dos veces. La demo depende de la hora del día.
+- Evidencias: project files `informes/integracion-2026-12-04/ensayos-rambla/` (resumen, salidas, capturas).
+
+**Pendiente:** decisión de Ber (repetir a la tarde o arreglar el escenario). Tarea sugerida para Codex: que el
+escenario base deje a Martín en la 1ra tanda a cualquier hora de 8 a 20 (motor o `src/demo/escenarios/rambla.ts`).
+
+---
+
 ## 2026-12-04 04:00 (UY) · Claude Code · rama `claude/T-15b-reinicio-servidor` · PR #14 (abierto, sin fusionar ni publicar)
 
 Revisión de Ber al PR #14 (04/12 03:25 UY), puntos 1 a 4 y 6:
