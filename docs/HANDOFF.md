@@ -32,6 +32,14 @@ motor elige solo. Después: **24 de 24** (Martín puesto 1 a 3 en todos los hora
 **Arreglo del ensayo:** `verify-demo-ia.cjs` toca el "Me sumo" de la invitación de la Cancha 3 (antes el primero de
 la pantalla, que podía ser el del suplente de mañana).
 
+**Ensayos con reglas cerradas y hora real (commit probado `77620b6`):** emuladores `demo-armapartido` con
+`firebase.demo-cerrada.json`, siembra con Admin SDK 08:19:59, escenario base recargado antes de cada corrida.
+Corrida 1 08:20:08–08:21:24 **10/10**; corrida 2 08:21:30–08:22:43 **10/10**. `check-demo-datos.mjs` después de
+cada una: 791 reservas vivas, **0** canchas y **0** jugadores con reservas que se pisan. Otras pruebas: escenario
+por hora 24/24; `cd functions && npm test` 193 OK + WA6 (premisa, arreglada; `whatsapp.emulator.mjs` 15/15 al
+re-correrlo); `npm run check` todo OK. Evidencias: project files `informes/integracion-2026-12-04/ensayos-rambla-2/`
+(resumen, salidas, capturas) y `ensayos-rambla/diagnostico-antes.txt` / `diagnostico-despues.txt`.
+
 **Dependencia con el PR #14:** esta rama sale de `claude/T-15b-reinicio-servidor` (los ensayos con reglas cerradas
 necesitan la siembra con Admin SDK de T-15b). Unir después del #14; hasta entonces el PR muestra también sus commits.
 
