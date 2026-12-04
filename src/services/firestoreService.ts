@@ -644,6 +644,18 @@ export function subscribeClubs(
   );
 }
 
+/**
+ * La membresía propia en el club, aunque no sea visible para los demás (isDiscoverable false: encargados del
+ * mostrador o la cantina que no juegan). La lista de subscribeClubData solo trae las visibles. null = no es socio.
+ */
+export function subscribeMyMembership(clubId: string, uid: string, cb: (m: ClubMembership | null) => void): Unsubscribe {
+  return onSnapshot(
+    doc(db, 'clubs', clubId, 'memberships', uid),
+    (snap) => cb(snap.exists() ? (snap.data() as ClubMembership) : null),
+    () => cb(null)
+  );
+}
+
 export function subscribeClubData(
   clubId: string,
   currentUid: string,

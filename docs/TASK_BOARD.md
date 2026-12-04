@@ -22,7 +22,7 @@ estado acá en su propio PR y anota en HANDOFF.md. Una tarea = una rama = un PR 
 | T-11 | Push real en iPhone: clave VAPID (Firebase, gratis) en el build de demo, guía de instalación, prueba con Ber | CC + BER | P0 | — | pendiente |
 | T-12 | `timeScale` en plazos de búsqueda/tandas/respuesta solo en clubes demo | CX | P1 | T-02 | pendiente (no se hizo: la demo corre en tiempo real con demoras de 15–60 s) |
 | T-13 | Callables `demoConfigGuardar`, `demoEjecutar` (filtro por club en `runClock`), `demoCancelar` | CX | P0 | T-06 | **hecho 03/12** (Claude Code; sin timeScale) |
-| T-14 | PWA "app del club" para la Mac: manifiesto con `start_url=/?tab=staff` y nombre "Armá Partido Club" | CC | P1 | — | pendiente |
+| T-14 | PWA "app del club" para la Mac: manifiesto con `start_url=/?tab=staff` y nombre "Armá Partido Club" | CC | P1 | — | **hecho 03/12** (Claude Code; manifiestos rambla y clubdemo, verify-instalaciones 14/14; PR a demo/integracion) |
 | T-15 | Reglas de la demo: pasar de "todo abierto" a las reglas del repo + excepciones demo (archivo en la Mac) | CC | P1 | T-05 | pendiente |
 | T-16 | Pruebas de emulador `agente.emulator.mjs` (AG1–AG5), `demo.emulator.mjs` (DV1–DV4), `reservas.emulator.mjs` (RC1–RC4), sumadas a `run-all.sh` | CX | P0 | T-03, T-08, T-09 | **hecho 03/12** (Claude Code; `agente.emulator.mjs` AG1–AG11 y `whatsapp.emulator.mjs` WA1–WA13 en `run-all.sh`) |
 | T-17 | Pantalla Centro de control (wireframe → OK de Ber → construir) | CC | P0 | T-13 | **hecho 03/12** (Claude Code; según la vista previa aprobada; velocidad x10/x60 no, depende de T-12) |
@@ -38,7 +38,7 @@ estado acá en su propio PR y anota en HANDOFF.md. Una tarea = una rama = un PR 
 | T-30 | Cambios en el Worker `correo-malackath` (otro proyecto): perfil Armá Partido real en el menú, reenvío firmado a `waEntrada`, `/wa/enviar`; probado con `wrangler dev --remote` sin romper La Gloria, obras ni dentista; publicar solo con frase de Ber | CC | P1 | T-29, D-06 ✓, D-07 | pendiente (publicar solo con frase de Ber) |
 | T-31 | Prueba automática "Los Jacarandás intacto": cargar el escenario Rambla y comprobar que ningún documento de `los_jacarandas` ni `club_del_parque` cambió | CX | P0 | T-06 | **hecho 03/12** (Claude Code; AG9 y WA13) |
 | T-32 | Pantalla Perfil → Avisos → WhatsApp (vincular con código, apagar) | CC | P1 | T-29 | **hecho 03/12** (Claude Code; Perfil → Ajustes → WhatsApp, solo clubes de demo; espera OK de diseño de Ber) |
-| T-33 | Palabras reservadas `club` y `club-demo` en `appDelClub.ts` e `index.html`; manifiesto "Armá Partido Club" (`start_url=/?tab=staff`) también para `club` y `club-demo` (junto con T-14) | CC | P1 | — | **hecho en parte 03/12** (alias `club-demo` → rambla y `club` reservado; falta el manifiesto con T-14) |
+| T-33 | Palabras reservadas `club` y `club-demo` en `appDelClub.ts` e `index.html`; manifiesto "Armá Partido Club" (`start_url=/?tab=staff`) también para `club` y `club-demo` (junto con T-14) | CC | P1 | — | **hecho 03/12** (Claude Code; manifiestos rambla y clubdemo, verify-instalaciones 14/14; PR a demo/integracion) |
 | T-34 | CORS de las callables: lista `ORIGENES` por entorno y `onCall({ cors: ORIGENES })` (DOMINIOS §5) | CX | P2 | — | pendiente |
 | T-35 | `APP_URL`, `WALLET_TIRA_URL` y base de Apple Wallet por entorno en `functions/.env` (demo / producción) | CX | P2 | — | pendiente |
 | T-36 | Aplicar pasos P-01 a P-04 de DOMINIOS.md (subdominios de la demo) | CC + BER | P0 | frase de Ber | P-01 a P-03 **hechos 03/12** (Active); P-04 va con la próxima publicación |

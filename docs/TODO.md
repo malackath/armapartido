@@ -25,7 +25,7 @@ Orden sugerido. Ids de TASK_BOARD.md. **BER** = necesita a Ber (decisión, permi
 
 ## Mejoras (no bloquean)
 8. **T-12/T-26 (Codex)** `timeScale` y saltos de hora solo para clubes demo (hoy la demo va en tiempo real).
-9. **T-14/T-33** manifiesto "Armá Partido Club" (`start_url=/?tab=staff`) para `club` y `club-demo`.
+9. ~~T-14/T-33~~ hecho 03/12 (PR a demo/integracion): falta probar la instalación en el iPhone y la Mac reales.
 10. Pantalla Admin para configurar el agente (franjas, mínimo de candidatos, máximo por revisión).
 11. Capa con modelo de lenguaje para WhatsApp (decisión de gasto de Ber; hoy reglas, CV1–CV12).
 12. **T-04** `npm run check` único; **T-00** arreglar `test-caja.ts`; **T-15** reglas de la demo cerradas.
