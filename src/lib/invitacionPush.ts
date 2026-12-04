@@ -24,3 +24,12 @@ export function closedInviteState(
   }
   return null;
 }
+
+/**
+ * Destino del último toque en un push, guardado por el service worker de avisos (public/firebase-messaging-sw.js usa
+ * los mismos valores) para la app que vuelve del segundo plano: en el iPhone el mensaje 'armapartido:abrir' a una app
+ * dormida se pierde (prueba 3 de Ber, 04/12/2026). Vale unos minutos para no abrir un toque viejo.
+ */
+export const PUSH_DESTINO_CACHE = 'armapartido-push-destino';
+export const PUSH_DESTINO_KEY = '/__push-destino';
+export const PUSH_DESTINO_VIGENCIA_MS = 3 * 60 * 1000;

@@ -70,6 +70,7 @@ import { clubAppKey, currentAppKey, currentClubSlug, shortClubName } from './lib
 import { aplicarMarcaDelClub, clubConMarca, conTextosDeMarca, marcaClub } from './lib/marcaClub';
 import { esPlataformaCliente } from './lib/plataforma';
 import { leerSenalesPlataforma } from './services/plataformaService';
+import { PUSH_DESTINO_CACHE, PUSH_DESTINO_KEY, PUSH_DESTINO_VIGENCIA_MS } from './lib/invitacionPush';
 
 const PLATFORM_OWNER_EMAILS = (import.meta.env.VITE_PLATFORM_OWNER_EMAILS || '')
   .split(',')
@@ -142,27 +143,65 @@ export default function App() {
 
   // Toque en un push con la app ya abierta (aunque esté en segundo plano): el service worker de avisos no puede
   // navegar una ventana que controla el de la PWA, así que manda el destino por mensaje (firebase-messaging-sw.js).
+  // En el iPhone ese mensaje se pierde si la app estaba en segundo plano (prueba 3 de Ber, 04/12/2026 11:13): el
+  // service worker deja además el destino guardado (PUSH_DESTINO_CACHE) y la app lo levanta al volver al frente.
   useEffect(() => {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-    const onMsg = (ev: MessageEvent) => {
-      const d = ev.data as { type?: string; url?: string } | null;
-      if (!d || d.type !== 'armapartido:abrir' || typeof d.url !== 'string') return;
+    if (typeof window === 'undefined') return;
+    let lastUrl = '';
+    let lastAt = 0;
+    const abrir = (url: string) => {
       let target: URL;
       try {
-        target = new URL(d.url, window.location.origin);
+        target = new URL(url, window.location.origin);
       } catch {
         return;
       }
       if (target.origin !== window.location.origin) return;
+      // El mismo toque puede llegar por los dos caminos: se abre una vez.
+      if (url === lastUrl && Date.now() - lastAt < 5000) return;
+      lastUrl = url;
+      lastAt = Date.now();
       const link = parseDeepLink(target.search);
       if (link.clubId) setActiveClubId(link.clubId);
       setActiveTab(link.tab);
       if (link.invite) setFocusInvite({ searchId: link.invite, nonce: Date.now() });
       window.scrollTo({ top: 0 });
     };
-    navigator.serviceWorker.addEventListener('message', onMsg);
-    navigator.serviceWorker.startMessages?.();
-    return () => navigator.serviceWorker.removeEventListener('message', onMsg);
+    const levantarGuardado = async () => {
+      try {
+        if (!('caches' in window)) return;
+        const cache = await caches.open(PUSH_DESTINO_CACHE);
+        const res = await cache.match(PUSH_DESTINO_KEY);
+        if (!res) return;
+        await cache.delete(PUSH_DESTINO_KEY);
+        const d = (await res.json()) as { url?: string; at?: number };
+        if (typeof d.url === 'string' && typeof d.at === 'number' && Date.now() - d.at < PUSH_DESTINO_VIGENCIA_MS) abrir(d.url);
+      } catch {
+        /* sin almacenamiento queda el mensaje */
+      }
+    };
+    const onMsg = (ev: MessageEvent) => {
+      const d = ev.data as { type?: string; url?: string } | null;
+      if (!d || d.type !== 'armapartido:abrir' || typeof d.url !== 'string') return;
+      abrir(d.url);
+      void levantarGuardado(); // ya se usó: que no se repita al volver al frente
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void levantarGuardado();
+    };
+    const sw = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
+    sw?.addEventListener('message', onMsg);
+    sw?.startMessages?.();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    window.addEventListener('pageshow', onVisible);
+    void levantarGuardado();
+    return () => {
+      sw?.removeEventListener('message', onMsg);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+      window.removeEventListener('pageshow', onVisible);
+    };
   }, []);
 
   // Demo: la cuenta elegida con un toque entra directo a su pantalla (dueño → Admin, mostrador → Mostrador…).

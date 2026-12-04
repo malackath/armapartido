@@ -167,6 +167,13 @@ Cambio compatible (solo se agregan campos). Origen: prueba de Ber en el iPhone r
   PWA). Con la app cerrada, `clients.openWindow(url)`.
 - Notificación local de la app (aviso nuevo en la bandeja con la app abierta): solo si este dispositivo NO tiene push
   registrado y activo; si lo tiene, ya le llegó el push del servidor (antes se veían dos).
+- Destino guardado (04/12, prueba real en el iPhone: con la app en segundo plano el mensaje se pierde): al tocar con
+  la app abierta, el service worker de avisos guarda además `{ url, at }` en Cache Storage, caché
+  `armapartido-push-destino`, clave `/__push-destino` (constantes en `src/lib/invitacionPush.ts`). La app lo lee y lo
+  borra al cargar y al volver al frente (`visibilitychange`, `focus`, `pageshow`); vale 3 minutos. El mensaje sigue
+  como camino rápido; el mismo destino no se abre dos veces en 5 s.
+- Estado de una invitación cerrada (`closedInviteState`): ventana encima de la pantalla (`role="dialog"`,
+  `data-testid="invitacion-estado"`), fondo de vidrio esmerilado rojo (verde si ya estás adentro), con "Cerrar".
 
 ### 2.6 Indicadores — `clubs/{club}/kpis/live` (solo servidor; lectura staff/admin)
 ```ts

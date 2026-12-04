@@ -161,6 +161,13 @@ sigue esperando orden de Ber.
 el dueño lo suelta), la defensa de entorno está dentro de `reiniciarMuestra` (cubre reloj, arnés y seed) y la puesta en
 hora sin forzar queda abierta a cualquier cuenta con sesión porque no elige clubes ni rutas (API_CONTRACTS §2.5b).
 
+### T-D20 · 04/12/2026 · Toque con la app en segundo plano y estado como ventana
+Pruebas reales en el iPhone de Ber tras publicar #17 (04/12 11:09–11:21): app abierta, bloqueado, app cerrada,
+aceptar y aviso viejo OK; con la app en segundo plano la app vuelve al frente en Inicio (el mensaje del service worker
+a una app dormida se pierde en iOS). Decisión: el destino también queda guardado y la app lo levanta al volver al
+frente (API_CONTRACTS §2.5c). Pedido de Ber a la vista previa ("impecable"): el estado de un aviso viejo va como
+ventana con fondo de vidrio rojo esmerilado, no como cartel arriba.
+
 ### T-D19 · 04/12/2026 · Un aviso = una notificación, y tocarla abre la invitación exacta
 Prueba de Ber en el iPhone real (demo publicada 04/12): llegaban dos notificaciones por aviso y el toque abría Rambla
 sin la invitación. Evidencia en la base publicada: 1 dispositivo registrado, cada aviso escrito una vez y enviado una

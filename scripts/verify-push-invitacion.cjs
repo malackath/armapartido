@@ -1,5 +1,6 @@
 // Toque en el push de una invitación (04/12/2026, iPhone de Ber): abre la invitación exacta con "Me sumo" a la vista,
-// con la app cerrada (link del push) y con la app abierta (mensaje del service worker de avisos), y muestra su
+// con la app cerrada (link del push), con la app abierta (mensaje del service worker de avisos) y al volver del
+// segundo plano (destino guardado), y muestra su
 // estado cuando ya no está abierta. Solo emuladores: lee la invitación de Martín del emulador de Firestore.
 // Uso: con los emuladores y la app levantados (bash scripts/abrir-demo-local.sh), en otra terminal:
 //   node scripts/verify-push-invitacion.cjs [http://127.0.0.1:5173] [carpeta-capturas]
@@ -80,6 +81,19 @@ const runQuery = (parent, structuredQuery) =>
     await meSumoALaVista();
     await phone.screenshot({ path: `${OUT}/02-app-abierta.png` });
   });
+  await step('PI3b. App que vuelve del segundo plano (iPhone: el mensaje se pierde): levanta el destino guardado', async () => {
+    await phone.goto(`${URL_APP}/?club=rambla&tab=home`);
+    await phone.waitForTimeout(4000);
+    await phone.evaluate(async (u) => {
+      const c = await caches.open('armapartido-push-destino');
+      await c.put('/__push-destino', new Response(JSON.stringify({ url: u, at: Date.now() }), { headers: { 'content-type': 'application/json' } }));
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, `${URL_APP}${link}`);
+    await meSumoALaVista();
+    const quedo = await phone.evaluate(async () => !!(await (await caches.open('armapartido-push-destino')).match('/__push-destino')));
+    if (quedo) throw new Error('el destino guardado no se consumió');
+    await phone.screenshot({ path: `${OUT}/02b-vuelve-del-segundo-plano.png` });
+  });
   await step('PI4. "Me sumo" en la invitación pedida → entra', async () => {
     await phone.getByTestId('invitacion-pedida').getByRole('button', { name: 'Me sumo' }).click();
     await phone.getByText('¡Adentro!').waitFor({ timeout: 20000 });
@@ -93,7 +107,12 @@ const runQuery = (parent, structuredQuery) =>
     await estado.waitFor({ timeout: 20000 });
     const txt = await estado.innerText();
     if (!/Ya estás en este partido/.test(txt)) throw new Error(txt);
+    if ((await estado.getAttribute('role')) !== 'dialog') throw new Error('el estado no está en una ventana (modal)');
     await phone.screenshot({ path: `${OUT}/04-ya-estas.png` });
+  });
+  await step('PI5b. "Cerrar" saca la ventana del estado', async () => {
+    await phone.getByTestId('invitacion-estado').getByRole('button', { name: 'Cerrar' }).click();
+    await phone.getByTestId('invitacion-estado').waitFor({ state: 'detached', timeout: 5000 });
   });
   await step('PI6. Sin errores de la página', async () => {
     if (errs.length) throw new Error(errs.join(' | '));
