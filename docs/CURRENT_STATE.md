@@ -120,7 +120,8 @@ por la transacción, así que en la demo publicada el "sin duplicaciones" **no**
 
 ## 5. Datos de demo
 - Los Jacarandás (`src/demo/*`, 39 jugadores: 6 cuentas + 33 ficticios) y Club del Parque (5) siguen como antes:
-  mundo rearmado alrededor de la hora actual desde el celular (`refreshDemoIfStale`, `resetDemo.ts`).
+  mundo rearmado alrededor de la hora actual; desde T-15b (04/12, sin publicar) lo rearma el servidor
+  (`demoReiniciarMuestra`, `functions/src/muestra.ts`) y no el celular.
 - Club Rambla: lo carga el servidor (`demoEscenarioCargar`), con 150 virtuales `demo-v*`.
 - Jugadores ficticios (`demo-*`, `demo_*`) no reciben push (`isFakePlayer` en `functions/src/admin.ts`).
 

@@ -10,6 +10,7 @@ import { calculateSlotPrice, canCancelFree, formatCategory, formatDateFriendly, 
 import { db, isFakePlayer, makeId, now } from './admin';
 import { notifyWaitlist, respondToMatch, sweepClub } from './engine';
 import { runClock } from './clock';
+import { demoReiniciarMuestra as reiniciarMuestraCallable, entornoDeMuestra, reiniciarMuestra } from './muestra';
 import { cancelStandby, offerStandby } from './guardia';
 import { confirmResult, decideSuggestion, reportResult } from './resultados';
 import { authorizeGuest, removeGuestPass } from './invitados';
@@ -364,6 +365,15 @@ export const armadoAceptarPareja = onCall(async (req) => {
 
 /** Reloj: cada minuto, hora de Montevideo. */
 export const armadoReloj = onSchedule({ schedule: 'every 1 minutes', timeZone: 'America/Montevideo' }, async () => {
+  // T-15b: en la demo, la muestra (Los Jacarandás y Club del Parque) se rearma sola cada 2 h desde el servidor.
+  if (entornoDeMuestra()) {
+    try {
+      const r = await reiniciarMuestra({ forzar: false, motivo: 'reloj' });
+      if (r.hecho) logger.info('muestra rearmada', r);
+    } catch (e) {
+      logger.error('muestra: no se pudo rearmar', e);
+    }
+  }
   const report = await runClock();
   if (report.expiredMatches || report.releasedHolds || report.unfilledAlerts || report.expiredRequests) {
     logger.info('reloj', report);
@@ -814,6 +824,9 @@ export const demoEscenarioCargar = onCall({ timeoutSeconds: 300, memory: '512MiB
   const seed = req.data?.seed === undefined ? 42 : int(req.data.seed, 1, 1_000_000, 'semilla');
   return loadScenario({ clubId, scenario, seed });
 });
+
+/** T-15b: reinicio de la muestra (Los Jacarandás y Club del Parque) desde el servidor. */
+export const demoReiniciarMuestra = onCall({ timeoutSeconds: 300, memory: '512MiB' }, (req) => reiniciarMuestraCallable(req));
 
 export const demoConfigGuardar = onCall(async (req) => {
   const clubId = str(req.data?.clubId);

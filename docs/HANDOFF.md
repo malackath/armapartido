@@ -13,6 +13,92 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-04 08:20 (UY) · Claude Code · rama `claude/T-15b-reinicio-servidor` · PR #14 (abierto; NO listo)
+
+**Ensayos de Rambla con reglas cerradas (punto 5 de la revisión de Ber), commit probado `40c2fce`:**
+- Emuladores `demo-armapartido` con `firebase.demo-cerrada.json`; demo sembrada con el Admin SDK 08:01:04; escenario
+  base recargado antes de cada corrida.
+- Corrida 1 08:01:16–08:02:47: `verify-demo-ia.cjs` **9/10** (FALLA 4: "Me sumo" no dejó a Martín en el partido en
+  30 s). `check-demo-datos.mjs`: 791 reservas vivas, 0 canchas y 0 jugadores con reservas que se pisan.
+- Corrida 2 08:02:53–08:05:05: **8/10** (FALLA 3: a Martín no le llegó la invitación en 60 s; FALLA 4 por eso).
+  `check-demo-datos.mjs`: 791 reservas vivas, 0 y 0.
+- Causa (no son las reglas): a las 8:01 la cancha objetivo es las 11:00 y la ventana de categorías sale 5ta–6ta;
+  el motor toma como centro la 6ta (`Math.round(5.5)`), así que los 13 de 6ta van antes que Martín (5ta, puesto 14) y
+  la 1ra tanda es de 12. El 03/12 a las 16:34 pasó 10/10 dos veces. La demo depende de la hora del día.
+- Evidencias: project files `informes/integracion-2026-12-04/ensayos-rambla/` (resumen, salidas, capturas).
+
+**Pendiente:** decisión de Ber (repetir a la tarde o arreglar el escenario). Tarea sugerida para Codex: que el
+escenario base deje a Martín en la 1ra tanda a cualquier hora de 8 a 20 (motor o `src/demo/escenarios/rambla.ts`).
+
+---
+
+## 2026-12-04 04:00 (UY) · Claude Code · rama `claude/T-15b-reinicio-servidor` · PR #14 (abierto, sin fusionar ni publicar)
+
+Revisión de Ber al PR #14 (04/12 03:25 UY), puntos 1 a 4 y 6:
+- **Candado con dueño** (`functions/src/muestra.ts`): cada ejecución toma `demo/meta.refreshToken` + `refreshUntil`
+  (10 min, más que la callable de 300 s y el reloj de 60 s) y lo renueva antes de cada lote. Solo el dueño lo suelta,
+  al terminar (junto con `resetAt`) o al fallar. Una ejecución vieja que encuentra otro token corta (`CandadoPerdido`)
+  sin tocar el candado nuevo; la callable lo responde como `ocupado`.
+- **Entorno**: `reiniciarMuestra` exige `entornoDeMuestra()` en su primera línea: cubre la callable, el reloj, el arnés
+  y `seed-demo` (que en emuladores pone `DEMO_ENV=1`).
+- **Puesta en hora sin forzar**: documentado en API_CONTRACTS §2.5b y T-D18 por qué cualquier cuenta con sesión puede
+  pedirla (no elige clubes ni rutas; solo `forzar === true` cuenta).
+- Pruebas nuevas MU13–MU19: entorno (callable y entrada interna), dos pedidos a la vez, ejecución larga (más de 3 y
+  5 min), falla durante la carga, ejecución vieja contra una nueva, entradas con `clubId`/`ruta`/`path` ignoradas y
+  Rambla intacta, sin sesión.
+
+**Pruebas:** `cd functions && npm test` → salida 0, **170 OK, 0 FALLA** (Muestra 19/19) · `npm run check` → todo OK ·
+con reglas cerradas, demo sembrada y Rambla base: `verify-muestra-reglas.cjs` **11/11**. Evidencias: project files
+`informes/integracion-2026-12-04/revision-ber/`.
+
+**Pendiente:** punto 5, dos ensayos completos de `verify-demo-ia.cjs` con reglas cerradas (solo de 8 a 20 h UY),
+programados para las 8:10 del 04/12; después de cada uno, `check-demo-datos.mjs` (reservas y jugadores sin choques).
+
+---
+
+## 2026-12-04 00:00 (UY) · Claude Code · rama `claude/T-15b-reinicio-servidor` · PR de T-15b a demo/integracion (sin publicar)
+
+Pedido de Ber (03/12 22:25 UY): fusionar #6 → #9 → #8 → #13 → #12 → #11 → #5 → #10 en `demo/integracion`, verificar y
+seguir con T-15b en una rama nueva. Nada publicado; no se tocó Firebase real, Cloudflare, DNS, Resend, WhatsApp ni main.
+
+**Integración (merge por la API de GitHub, uno por uno, cada uno confirmado antes del siguiente):** #6 `f6df3dc` ·
+#9 `57897fc` · #8 `22e2267` · #13 `4945dac` · #12 `bfb4efd` · #11 `d3f08dc` · #5: GitHub respondió 405 "Pull Request
+has merge conflicts" (sus conflictos estaban resueltos dentro de #10) → se fusionó #10 `1405ac3` y GitHub marcó #5 como
+fusionado (su punta `f4d5ba9` está en #10). **HEAD de demo/integracion = `1405ac3`**, mismo árbol que el conjunto
+probado el 03/12 (`git diff 157bf8e 1405ac3` vacío). Registro: project files `informes/integracion-2026-12-04/fusiones.txt`.
+
+**Falla encontrada en la integración:** `npm run check` sobre `1405ac3` falla en lint: `scripts/reglas/demo-rambla.rules-test.ts`
+importa `@firebase/rules-unit-testing`, que no está en el repo (se instala aparte). El "todo OK" del 03/12 tenía ese
+paquete enlazado a mano en node_modules; corrijo lo dicho ese día. Arreglo en esta rama: `tsconfig.json` excluye
+`scripts/reglas` (esas pruebas corren con su propio script). `cd functions && npm test` sobre la integración: 151 OK.
+
+**T-15b hecho (zona de Codex tocada, avisado acá):** `functions/src/muestra.ts` (nuevo), `functions/src/index.ts`
+(callable `demoReiniciarMuestra` y el reloj llama `reiniciarMuestra` en el entorno de demo), `functions/test/harness.ts`,
+`functions/test/muestra.emulator.mjs` (MU1–MU13) y `run-all.sh`. Contrato en API_CONTRACTS §2.5b, decisión T-D18.
+Cliente: `AuthScreen` (al entrar llama `demoPonerMuestraEnHora`), `App.tsx` ("Reiniciar demo" llama al servidor),
+`resetDemo.ts` sin `refreshDemoIfStale`, `seed-demo.ts` en emuladores escribe la muestra con el Admin SDK,
+`firebase.demo-cerrada.json` (emuladores con las reglas de la propuesta). Arreglo que destaparon las reglas cerradas:
+el Mostrador se suscribía a `monthlyReports` (solo admin) y el encargado veía un error de permisos en la consola; ahora
+no se suscribe (`useClubOps(club.id, false, false)`).
+
+**Pruebas (nube de Claude, emuladores `demo-armapartido`):**
+- `npm run check` → todo OK (salida 0).
+- `cd functions && npm test` → salida 0, 164 OK (151 de antes + MU1–MU13).
+- Con las reglas cerradas (`firebase.demo-cerrada.json`), demo sembrada con el Admin SDK y Rambla base:
+  `verify-muestra-reglas.cjs` **11/11** (celular sin escribir `demo/meta` ni el club, reinicio manual de dueña y Equipo,
+  jugador rechazado, puesta en hora al entrar desde la pantalla real, botón "Reiniciar demo"), `verify-accesos-servidor.mjs`
+  **43/43**, `verify-accesos.cjs` **27/27**, `verify-instalaciones.cjs` **23/23**, `verify-sync-rambla.cjs` **37/37**.
+- Salidas: project files `informes/integracion-2026-12-04/`.
+
+**Quedó a medias / riesgos:** el ensayo con la IA de Rambla (`verify-demo-ia.cjs`) solo corre de 8 a 20 h UY; queda
+para las 8:10 del 04/12. El reloj programado no corre en el emulador sin pubsub: su camino está cubierto por MU12
+(llamando a la función directo). La demo publicada sigue con reglas abiertas y el riesgo de plataforma (T-D17) hasta
+que Ber ordene publicar funciones + reglas.
+
+**Siguiente para el otro agente:** Codex: revisar `functions/src/muestra.ts` (zona tuya) en el PR de T-15b.
+
+---
+
 ## 2026-12-03 16:45 (UY) · Claude Code · rama `claude/docs-estado-arquitectura` · PR #10 = conjunto de todos los PR (sin unir, sin publicar)
 
 Pedido de Ber (03/12 15:52): corregir el PR #13 y preparar la integración de #6, #9, #8, #13, #12, #11, #5 y #10 sin

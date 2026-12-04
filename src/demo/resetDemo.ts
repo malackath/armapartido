@@ -1,6 +1,6 @@
 /**
  * Borra los datos del club de demo y los vuelve a cargar con `buildDemoWorld`.
- * Funciona en el navegador (botón "Reiniciar demo") y en Node (script de carga).
+ * Solo en Node (scripts/seed-demo.ts). En la app, el reinicio lo hace el servidor (T-15b, functions/src/muestra.ts).
  * Las cuentas de entrada no se tocan: sus uids se leen de demo/meta.
  */
 import {
@@ -65,31 +65,9 @@ export async function resetDemoWorld(db: Firestore, uids: DemoUids, onProgress?:
   return { deleted: stale.length, written: docs.length };
 }
 
-/** Horas que la demo se considera "en hora": después, al entrar, se vuelve a armar el día. */
-const FRESH_HOURS = 2;
-
-/**
- * Al entrar a la demo: si los datos se armaron hace más de 2 horas (o en otro día), se rearma el
- * club alrededor de la hora actual, para que el Mostrador siempre muestre canchas en juego.
- * Un candado de 3 minutos evita que dos visitas lo hagan a la vez.
- */
-export async function refreshDemoIfStale(db: Firestore): Promise<boolean> {
-  const snap = await getDoc(doc(db, ...DEMO_META_PATH));
-  if (!snap.exists()) return false;
-  const meta = snap.data() as { uids?: DemoUids; resetAt?: { toDate?: () => Date }; refreshingAt?: { toDate?: () => Date } };
-  if (!meta.uids) return false;
-  const now = Date.now();
-  const last = meta.resetAt?.toDate?.();
-  const sameDay = last && last.toDateString() === new Date(now).toDateString();
-  if (last && sameDay && now - last.getTime() < FRESH_HOURS * 3600 * 1000) return false;
-  const lock = meta.refreshingAt?.toDate?.();
-  if (lock && now - lock.getTime() < 3 * 60 * 1000) return false;
-  const batch = writeBatch(db);
-  batch.set(doc(db, ...DEMO_META_PATH), { refreshingAt: serverTimestamp() }, { merge: true });
-  await batch.commit();
-  await resetDemoWorld(db, meta.uids);
-  return true;
-}
+// refreshDemoIfStale (rearmar desde el celular al entrar) se pasó al servidor el 04/12/2026 (T-15b):
+// functions/src/muestra.ts, callable demoReiniciarMuestra y el reloj. resetDemoWorld queda solo para
+// scripts/seed-demo.ts en Node (emuladores, o con SEMBRAR_CON_ADMIN=1 sin pasar por las reglas).
 
 async function writeBatchMeta(db: Firestore, uids: DemoUids) {
   const batch = writeBatch(db);

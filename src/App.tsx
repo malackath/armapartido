@@ -6,7 +6,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, db, DEMO_MODE, logoutUser, testFirestoreConnection } from './lib/firebase';
-import { readDemoUids, resetDemoWorld } from './demo/resetDemo';
 import { RegistroFlow } from './components/registro/RegistroFlow';
 import { FaltaUnoLinkPage } from './components/FaltaUnoLinkPage';
 import { parseFillLink } from './lib/compartir';
@@ -59,7 +58,7 @@ import { NotificationsPanel } from './components/NotificationsPanel';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PlatformOwnerView } from './components/PlatformOwnerView';
 import { CentroDeControl } from './components/demo/CentroDeControl';
-import { demoCargarEscenario } from './services/demoService';
+import { demoCargarEscenario, demoReiniciarMuestra } from './services/demoService';
 import { PlayerBookingView, type BookingPreset } from './components/PlayerBookingView';
 import { ProfileView } from './components/ProfileView';
 import { StaffCounterView } from './components/StaffCounterView';
@@ -658,10 +657,9 @@ export default function App() {
                   return;
                 }
                 try {
-                  const uids = await readDemoUids(db);
-                  if (!uids) throw new Error('No encuentro las cuentas de la demo.');
-                  await resetDemoWorld(db, uids);
-                  showToast('Demo reiniciada.');
+                  // T-15b: Los Jacarandás y Club del Parque los rearma el servidor.
+                  const r = await demoReiniciarMuestra();
+                  showToast(r.hecho ? 'Demo reiniciada.' : r.razon === 'ocupado' ? 'La demo se está reiniciando, esperá un momento.' : 'No encuentro las cuentas de la demo.');
                 } catch (err) {
                   showToast(err instanceof Error ? err.message : 'No se pudo reiniciar la demo.');
                 }

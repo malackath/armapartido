@@ -12,4 +12,5 @@ node functions/test/pareja.emulator.mjs; G=$?
 node functions/test/reservas.emulator.mjs; H=$?
 node functions/test/agente.emulator.mjs; I=$?
 node functions/test/whatsapp.emulator.mjs; J=$?
-exit $((A || B || C || D || E || F || G || H || I || J))
+node functions/test/muestra.emulator.mjs; K=$?
+exit $((A || B || C || D || E || F || G || H || I || J || K))

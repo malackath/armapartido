@@ -58,6 +58,16 @@ export function useOpenInvites(clubId?: string): { searches: FillSearch[]; invit
 }
 
 const P = (clubId: string) => `clubs/${clubId}/demo`;
+// T-15b (04/12/2026): Los Jacarandás y Club del Parque los rearma el servidor (`demoReiniciarMuestra`); el celular ya no
+// escribe esos clubes ni demo/meta (las reglas cerradas de la demo no lo dejan).
+export type ReinicioMuestra =
+  | { hecho: true; escritos: number; borrados: number; motivo: string }
+  | { hecho: false; razon: 'en_hora' | 'ocupado' | 'sin_meta' };
+/** Botón "Reiniciar demo" (dueña de la muestra o plataforma). */
+export const demoReiniciarMuestra = () => callArmado<ReinicioMuestra>('demoReiniciarMuestra', { forzar: true }, 'demo/meta');
+/** Al entrar a la demo: el servidor la rearma solo si pasaron más de 2 h (o es otro día). */
+export const demoPonerMuestraEnHora = () => callArmado<ReinicioMuestra>('demoReiniciarMuestra', { forzar: false }, 'demo/meta');
+
 export const demoCargarEscenario = (clubId: string, escenario: DemoScenario, seed = 42) =>
   callArmado<{ written: number; deleted: number; opened: number }>('demoEscenarioCargar', { clubId, escenario, seed }, P(clubId));
 export const demoEjecutar = (clubId: string, que: 'agente' | 'reloj' | 'armado' | 'virtuales') => callArmado<unknown>('demoEjecutar', { clubId, que }, P(clubId));

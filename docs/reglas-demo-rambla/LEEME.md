@@ -76,15 +76,16 @@ revisión de Ber y de Codex).
 |---|---|---|---|
 | Club Rambla Pádel (`demoEscenarioCargar`, agente, virtuales, WhatsApp) | anda | anda: todo va por el servidor (Admin SDK, no pasa por reglas) | nada |
 | Leer `demo/meta` desde la app (cuenta Equipo, `refreshDemoIfStale`) | anda | anda (lectura con sesión) | nada |
-| `refreshDemoIfStale` y "Reiniciar demo" de Los Jacarandás y Club del Parque (escriben el club y `demo/meta` desde el celular) | anda | **falla** (clubes protegidos y `demo/meta` cerrada) | T-15b: pasarlo al servidor antes de aplicar |
-| `scripts/seed-demo.ts` contra `armapartido-demo` (usa el SDK del cliente: escribe `demo/meta`, perfiles y clubes) | anda | **falla** | volver a sembrar la demo real solo con reglas abiertas un momento o pasar la carga al Admin SDK (T-15b) |
-| `scripts/seed-demo.ts` en emuladores | anda | anda (los emuladores de la app no cargan reglas) | nada |
+| Puesta en hora al entrar y "Reiniciar demo" de Los Jacarandás y Club del Parque | anda (antes desde el celular) | **anda** desde T-15b: los hace el servidor (`demoReiniciarMuestra`); el celular ya no escribe el club ni `demo/meta` (probado: `verify-muestra-reglas.cjs` 11/11) | publicar funciones de T-15b junto con las reglas |
+| `scripts/seed-demo.ts` contra `armapartido-demo` (usa el SDK del cliente: escribe `demo/meta`, perfiles y clubes) | anda | **falla** | no hace falta volver a sembrar: las cuentas y `demo/meta.uids` ya existen y la muestra la rearma el servidor. No abrir reglas para sembrar |
+| `scripts/seed-demo.ts` en emuladores | anda | anda: desde T-15b escribe la muestra con el Admin SDK, también con `firebase.demo-cerrada.json` (emuladores con estas reglas) | nada |
+| Mostrador: lectura de los informes del mes (`monthlyReports`, solo admin) | anda | daba un error de permisos en la consola del encargado | arreglado en T-15b: el Mostrador ya no se suscribe a los informes |
 | Cuenta Equipo: pantalla Plataforma y funciones de plataforma | anda | anda si es el uid sembrado; solo lectura en Firestore | nada |
 | Cuenta nueva con un mail de plataforma o de Equipo | hoy puede darse plataforma escribiendo `admins` o `demo/meta` | no puede (casos 48, 50 a 54) | aplicar la propuesta + funciones del PR #13 |
 
 ## Qué hace falta ANTES de aplicarla en la demo
 
-1. **Pasar el reinicio de Los Jacarandás al servidor.** Hoy `refreshDemoIfStale` (al entrar, si pasaron 2 h) y el
+1. **HECHO en T-15b (04/12): el reinicio de Los Jacarandás va por el servidor.** Lo que sigue es el diagnóstico original. Antes `refreshDemoIfStale` (al entrar, si pasaron 2 h) y el
    botón "Reiniciar demo" rearman Los Jacarandás y Club del Parque **desde el celular** (`resetDemoWorld`: escribe el
    club, los perfiles de los jugadores ficticios y colecciones que solo escribe el servidor). Con reglas seguras eso ya
    no se puede. Sin ese cambio, al aplicar la propuesta: Los Jacarandás queda congelado en el último rearmado (los

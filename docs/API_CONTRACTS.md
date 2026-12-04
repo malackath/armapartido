@@ -115,6 +115,43 @@ debe poder escribirlas (firestore.rules: `match /demo/{docId}` solo lectura con 
 | `demoAvisoPrueba` | clubId | aviso real (bandeja + push) a la cuenta "Vos" |
 | `demoWhatsapp` | clubId, texto?, botonId? | probador de WhatsApp (ver §2.8) |
 
+### 2.5b Reinicio de la muestra — callable `demoReiniciarMuestra` (T-15b, 04/12, `functions/src/muestra.ts`)
+Rearma **solo** Los Jacarandás (`los_jacarandas`) y Club del Parque (`club_del_parque`) con el Admin SDK, con el mismo
+mundo de siempre (`buildDemoWorld` alrededor de la hora de Montevideo). Reemplaza a `refreshDemoIfStale` y
+`resetDemoWorld` del celular, que con las reglas cerradas (PR #11) ya no pueden escribir. Rambla no se toca
+(sigue con `demoEscenarioCargar`).
+
+| Entrada | Quién | Efecto | Respuesta |
+|---|---|---|---|
+| `{ forzar: false }` (o vacío) | cualquier cuenta con sesión (la app la llama al entrar a la demo) | rearma solo si la muestra está vencida: más de 2 h, otro día en Montevideo o nunca armada | `{ hecho: true, escritos, borrados, motivo: 'al_entrar:<uid>' }` o `{ hecho: false, razon: 'en_hora' \| 'ocupado' \| 'sin_meta' }` |
+| `{ forzar: true }` (botón "Reiniciar demo") | plataforma (`esPlataforma`) o la dueña de Los Jacarandás (`clubs/los_jacarandas.ownerUid`) | rearma aunque esté en hora | `{ hecho: true, …, motivo: 'manual:<uid>' }`; si no tiene permiso, `permission-denied` |
+
+- Errores: sin sesión `unauthenticated`; fuera del entorno de demo `failed-precondition` ("El reinicio de la demo está
+  apagado en este entorno."). Entorno de demo = `DEMO_ENV=1` **y** proyecto `armapartido-demo` o emuladores; en un
+  proyecto de clubes reales nunca corre.
+- Candado con dueño (revisión de Ber, 04/12): al tomarlo en una transacción se guardan `demo/meta.refreshToken`
+  (token de esa ejecución), `refreshingAt` (inicio) y `refreshUntil` (vencimiento = ahora + 10 min). La ejecución lo
+  renueva antes de cada lote de escritura o borrado; 10 min supera el tiempo máximo de quien la llama (callable 300 s,
+  reloj 60 s), así que mientras una ejecución viva trabaja nadie más entra. Solo el dueño del token lo renueva o lo
+  suelta (al terminar, junto con `resetAt`, o al fallar). Si una ejecución vieja encuentra otro token, deja de
+  escribir (`CandadoPerdido`) y no toca el candado nuevo; la callable lo responde como `ocupado`. Si la función se
+  cae, el candado vence solo y el próximo intento la completa. Un `refreshingAt` sin token (formato anterior) cuenta
+  como candado por 10 min.
+- Entorno: `reiniciarMuestra` comprueba `entornoDeMuestra()` en su primera línea, la llame quien la llame (callable,
+  reloj, `seed-demo` o pruebas): fuera de la demo tira error sin escribir nada.
+- Por qué cualquier cuenta con sesión puede pedir la puesta en hora sin forzar: es lo mismo que hace el reloj cada
+  minuto y lo mismo que antes hacía el celular de cualquier visitante al entrar, ahora sin permiso de escritura. Solo
+  rearma si está vencida, el candado impide dos a la vez y la entrada no elige nada: de `data` se lee solo
+  `forzar === true`; clubes, rutas y documentos están fijos en el código (prueba MU18: `clubId`, `clubes`, `ruta` o
+  `path` se ignoran y Rambla queda igual).
+- Escribe primero y borra después (lo viejo que no es del mundo nuevo, y lo creado mientras se escribía); quien mira
+  nunca ve el club vacío. Defensa: si el mundo quisiera escribir en otro club, corta con error.
+- `demo/meta`: cambia solo `resetAt`, `resetBy` (`al_entrar:<uid>` \| `manual:<uid>` \| `reloj` \| `seed-demo`),
+  `clubId` y el candado `refreshingAt`. **Los `uids` sembrados no cambian** (son fuente de autorización, T-D17).
+- El reloj (`armadoReloj`, cada minuto) llama `reiniciarMuestra({ forzar: false, motivo: 'reloj' })` en el entorno
+  de demo: la muestra queda en hora aunque nadie entre.
+- Cliente: `demoPonerMuestraEnHora()` y `demoReiniciarMuestra()` en `src/services/demoService.ts`.
+
 ### 2.6 Indicadores — `clubs/{club}/kpis/live` (solo servidor; lectura staff/admin)
 ```ts
 interface LiveKpis {

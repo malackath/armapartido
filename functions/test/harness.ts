@@ -19,6 +19,7 @@ export { syncClubPairs, syncPair } from '../src/parejaFija';
 export { reservarConCandado, cancelarReservaConCandado, slotLockId, slotLockStarts } from '../src/reservas';
 export { runAgent, syncAgentDecisions, updateLiveKpis } from '../src/agente';
 export { loadScenario, processVirtuals, simulateCancel, requireDemoClub, forceVirtual } from '../src/demo';
+export { reiniciarMuestra, muestraVencida, demoReiniciarMuestra as demoReiniciarMuestraCallable, CLUBES_DE_MUESTRA, CANDADO_MS, CandadoPerdido, candadoVivo, soltarCandado, renovarCandado } from '../src/muestra';
 export { procesarEntrada, crearCodigo, cambiarAjustes, firmar, firmaValida, enviarWhatsApp, botonesInvitacion } from '../src/whatsapp';
 export { pedirPartido } from '../src/agente';
 export { notify } from '../src/notify';
