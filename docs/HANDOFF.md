@@ -13,6 +13,42 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-03 07:30 (UY) · Claude Code · rama `claude/project-thread-rnsn6s` · PR hacia `demo/integracion`
+
+**Hecho:** T-04. `npm run check` (script nuevo en `package.json` que llama a `scripts/check.sh`, sin dependencias
+nuevas). Corre en orden, sigue aunque un paso falle y al final da un resumen; sale con 1 si algo falló:
+`git diff --check` (lo no confirmado y los commits desde `origin/demo/integracion`) · `npm run lint` ·
+`functions: npm run typecheck` · `functions: npm run build` · `npx vite build` · cada `scripts/test-*.ts` con
+`npx tsx` (`test-clientes.ts` escribe su planilla en una carpeta temporal que se borra). Una prueba pura nueva
+`scripts/test-*.ts` entra sola. Plantilla de PR en `.github/pull_request_template.md` con la checklist de AGENTS.md §5.
+Funciona con el bash 3.2 de la Mac.
+
+**Excluido, con motivo:** `scripts/test-caja.ts` (falla conocida T-00: busca `demo_rec_7`, el anulado es
+`demo_rec_9`). Está en la lista `EXCLUIDAS` de `scripts/check.sh` y el resumen lo muestra como `EXCL.`; al cerrar
+T-00 hay que sacarlo de esa lista. No están (a propósito): `cd functions && npm test` (emuladores, Java 21, puertos)
+y `scripts/verify-*.cjs` (navegador + demo o emuladores).
+
+**Pruebas:** `npm run check` en la nube → salida 0, 18 s:
+```
+OK     git diff --check (0 s)
+OK     lint de la app (tsc) (2 s)
+OK     tipos de las funciones (tsc) (5 s)
+OK     build de las funciones (esbuild) (0 s)
+OK     build de la app (vite) (4 s)
+EXCL.  scripts/test-caja.ts: falla conocida T-00: ...
+OK     prueba pura scripts/test-clientes.ts … test-sumarse.ts (9 de 9)
+Resultado: todo OK.
+```
+Control de que detecta fallas: con un espacio sobrante en un archivo → `FALLA git diff --check` y salida 1.
+`cd functions && npm test` no se corrió (no se tocó nada de funciones ni de la app).
+
+**Contratos que cambiaron:** ninguno. `package.json`: solo el script `check` (archivo compartido, AGENTS.md §4).
+
+**Quedó a medias / riesgos:** nada. Sin CI (R-08): GitHub Actions solo si Ber lo aprueba.
+
+**Siguiente para el otro agente:** Codex: al hacer T-00, sacar `test-caja.ts` de `EXCLUIDAS`. Ambos: pegar el
+resumen de `npm run check` en cada PR.
+
 ## 2026-12-03 06:20 (UY) · Codex · rama `codex/T-00-test-caja` · PR #6
 
 **Hecho:** T-00 corregida sin fijar otro id de la semilla: `scripts/test-caja.ts` ahora obtiene todos los recuperados
@@ -141,23 +177,6 @@ anotado. `club` no está reservado todavía como nombre de club (T-33).
 
 ---
 
-## 2026-12-03 01:40 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR #3 (borrador)
-
-**Hecho:** D-06 y D-07 confirmadas por Ber. D-07 publicada con su orden escrita: el menú de WhatsApp del 094 ya no
-ofrece la demo simulada "canchas" (Worker `correo-malackath`, versiones cd5dc70c y 48ddadcd con el mismo archivo;
-Ber lo probó desde su celular). Copia anterior en `CorreoMalackath/app/_a_borrar/antes-sin-canchas-20261203/`.
-Ber aprobó la vista previa del centro de control (T-17).
-
-**Pruebas:** sin cambios de código en Armá Partido. Worker: `/` → 200, `/api/resumen` → 401.
-
-**Contratos que cambiaron:** ninguno.
-
-**Quedó a medias / riesgos:** el perfil real de Armá Partido en WhatsApp vuelve al menú con T-29/T-30.
-
-**Siguiente para Codex:** sin cambios (T-03 primero). **Siguiente para Claude Code:** T-01, T-04, T-11/T-27; T-17 cuando esté T-13.
-
----
-
 ## 2026-12-03 01:45 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR #3 (borrador)
 
 **Hecho:** Ber confirmó D-01 (motor propio) y D-02 (Club Rambla Pádel) y sumó requisitos. Auditoría de solo lectura
@@ -175,6 +194,23 @@ hoy contesta en el 094 es simulada (IA con clubes inventados). El cupo gratis de
 
 **Siguiente para Codex:** T-03 primero (candado + choques), después T-05 → T-06/T-31 → T-07 → T-08/T-09 → T-28.
 **Siguiente para Claude Code:** boceto del centro de control para Ber (hecho en esta sesión), T-01, T-11/T-27.
+
+---
+
+## 2026-12-03 01:40 (UY) · Claude Code · rama `claude/project-thread-dzlem4` · PR #3 (borrador)
+
+**Hecho:** D-06 y D-07 confirmadas por Ber. D-07 publicada con su orden escrita: el menú de WhatsApp del 094 ya no
+ofrece la demo simulada "canchas" (Worker `correo-malackath`, versiones cd5dc70c y 48ddadcd con el mismo archivo;
+Ber lo probó desde su celular). Copia anterior en `CorreoMalackath/app/_a_borrar/antes-sin-canchas-20261203/`.
+Ber aprobó la vista previa del centro de control (T-17).
+
+**Pruebas:** sin cambios de código en Armá Partido. Worker: `/` → 200, `/api/resumen` → 401.
+
+**Contratos que cambiaron:** ninguno.
+
+**Quedó a medias / riesgos:** el perfil real de Armá Partido en WhatsApp vuelve al menú con T-29/T-30.
+
+**Siguiente para Codex:** sin cambios (T-03 primero). **Siguiente para Claude Code:** T-01, T-04, T-11/T-27; T-17 cuando esté T-13.
 
 ---
 
