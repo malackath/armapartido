@@ -1,5 +1,9 @@
 # AGENTS.md — instrucciones para OpenAI Codex (y cualquier agente que no sea Claude Code)
 
+**Alcance:** este repositorio es exclusivamente Armá Partido. Consulta (agenda odontológica) es otro proyecto,
+en `/Users/bernoxxx/Documents/ChatGPT/Agenda Pacientes`, con sus propios AGENTS.md, estado e historial. No sumar
+acá archivos, datos ni tareas de pacientes. Separación confirmada por Ber: ver `docs/PROJECT_SCOPE.md`.
+
 Armá Partido (armapartido.com): webapp SaaS multi-club para canchas de pádel en Uruguay. Una sola PWA
 (React 19 + Vite 8 + Tailwind 4) para jugador, mostrador, administración del club y plataforma, sobre Firebase
 (Auth, Firestore en tiempo real, Cloud Functions v2 en `functions/`, FCM, Storage). El dueño del producto es Ber

@@ -13,6 +13,41 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-03 16:45 (UY) · Claude Code · rama `claude/docs-estado-arquitectura` · PR #10 = conjunto de todos los PR (sin unir, sin publicar)
+
+Pedido de Ber (03/12 15:52): corregir el PR #13 y preparar la integración de #6, #9, #8, #13, #12, #11, #5 y #10 sin
+fusionar, sin rebase ni force-push, sin publicar ni tocar Firebase, Cloudflare, WhatsApp ni servicios publicados.
+
+**Cadena de merges (cada PR trae a los anteriores):** #6 (sin cambios) → #9 une #6 y saca la exclusión de
+`test-caja.ts` → #8 une #9 → #13 une #8 → #12 une #13 → #11 une #12 → #10 une #5 y #11. Al unir en ese orden, cada PR
+muestra solo lo suyo. Conflictos resueltos: `docs/HANDOFF.md` en todos (se quedan todas las entradas, por fecha;
+comprobado que no se perdió ningún renglón de ningún lado), `docs/TASK_BOARD.md` en #11 y #10, `src/App.tsx` en #12
+(se descarta su `ownMembership` y queda la de #8). Arreglos hechos al integrar: en #13, la vuelta a Inicio espera la
+decisión de Plataforma; en #11, `.gitattributes` para que `git diff --check` no marque la diferencia guardada de reglas.
+
+**Pruebas sobre el conjunto (`8f4665c` + esta entrada; nube de Claude, emuladores `demo-armapartido`):**
+- `npm run check` → todo OK (diff check, lint, tsc y build de funciones, build de la app, 12 pruebas puras con
+  `test-caja.ts` y `test-plataforma.ts`).
+- `cd functions && npm test` → salida 0: **151 OK, 0 FALLA** (agente 12/12 con AG12, WhatsApp 15/15).
+- Reglas `accesos.rules-test.mjs` → **44 de 44**; `riesgo-reglas-abiertas.rules-test.mjs` → 2 de 2 pasos del ataque
+  funcionan con reglas abiertas (riesgo de lo publicado). Propuesta de la demo `demo-rambla.sh` → **66 de 66** (en #11,
+  mismas reglas).
+- Con la demo sembrada y Rambla base: `verify-accesos-servidor.mjs` **43 OK, 0 fallas** · `verify-accesos.cjs`
+  **27 OK, 0 fallas** · `verify-instalaciones.cjs` **23 OK, 0 fallas** · `verify-sync-rambla.cjs` **37 OK, 0 fallas**.
+- Ensayo completo `verify-demo-ia.cjs` dos veces seguidas, recargando el escenario entre corridas: corrida 1
+  16:34:32–16:35:52 **10/10**, corrida 2 16:36:06–16:37:39 **10/10**; después de cada una
+  `check-demo-datos.mjs`: 805 reservas vivas, 0 canchas ni jugadores con reservas que se pisan.
+- Salidas y capturas: project files `informes/integracion-2026-12-03/conjunto/`.
+
+**Lo que estas pruebas NO prueban:** instalación ni push en un iPhone o una Mac reales (las "instalaciones" son una
+ventana de 390 px y 1440 px), WhatsApp conectado, ni nada publicado.
+**Riesgo que sigue en lo publicado:** reglas abiertas en `armapartido-demo` (cualquiera se puede dar plataforma
+escribiendo `admins` o `demo/meta`) y funciones viejas que aceptan el mail de plataforma sin confirmar. Se resuelve
+publicando funciones (#13) y reglas (#11, después de T-15b) con orden de Ber.
+**Contratos que cambiaron:** T-D17 ampliada y API_CONTRACTS 2.5 (#13); regla de lectura de `demo/meta`.
+**Siguiente:** Ber aprueba y une en el orden de arriba. Codex: revisar `functions/src/demo.ts` (segunda pasada, #8) y
+`mailPrueba` (#13).
+
 ## 2026-12-03 17:55 (UY) · Claude Code · rama `claude/project-thread-h1t59i` · PR #11 (propuesta local, sin publicar, sin unir)
 
 **Integración:** se unió `claude/project-thread-lkrs28` (PR #12, que trae #13, #8, #9 y #6). Conflictos resueltos:
@@ -326,6 +361,56 @@ emuladores de la Mac en ese horario).
 **Siguiente para el otro agente:** Codex: revisar la capa DEMO y los hallazgos; T-15b si lo toma. Claude Code: T-15c
 y correr las verificaciones de pantallas contra la propuesta; publicar solo con la orden escrita de Ber en este hilo.
 
+## 2026-12-03 07:50 (UY) · Claude Code · rama `claude/docs-estado-arquitectura` · PR a `demo/integracion` (sin unir)
+
+Pedido de Ber del 03/12 07:31: comparar `CURRENT_STATE.md` y `ARCHITECTURE.md` con el código y corregir solo lo
+verificable. **Solo documentación**: no se tocó código, contratos, reglas ni nada publicado.
+
+**Hecho:** `CURRENT_STATE.md` reescrito sobre `demo/integracion` @ `8718892` con estados separados (publicado /
+integrado y probado en emuladores / integrado sin prueba automática / en PR sin unir / simulado / pendiente).
+`ARCHITECTURE.md` corregido donde contradecía el código: reservas por el servidor (T-03b), tabla de §6, agente, virtuales,
+indicadores, mails integrados, 49 callables, entornos y lo publicado.
+
+**Fuentes comprobadas (código en `8718892`):**
+- T-03b: `src/services/firestoreService.ts` → `createDirectBooking`/`createCounterBooking` llaman `reservaCrear`,
+  `cancelBooking` llama `reservaCancelar`. Candado: `functions/src/reservas.ts`, usado en `engine.ts`, `fill.ts`,
+  `hueco.ts`, `importar.ts`, `index.ts`. Siguen sin candado, desde el cliente: `createFixedBooking` (`cajaService.ts`)
+  y `closeRegistrationAndDraw` (torneos). `firestore.rules`: el jugador ya no crea `direct`; staff/admin sí.
+- Agente: `functions/src/clock.ts` paso 8 (cada 5 min, solo `agent.enabled`); `demoLatido` cada 5 s desde
+  `CentroDeControl.tsx` (virtuales, decisiones, indicadores; no corre el agente). Sin LLM: solo un comentario sobre
+  `CONVERSACION_LLM` en `conversacion/reglas.ts`.
+- Virtuales: `functions/src/demo.ts` (`demoEnvOn`, `requireDemoClub`), `src/demo/escenarios/virtuales.ts`.
+- Indicadores: `updateLiveKpis` (`agente.ts`) + `src/lib/indicadores.ts` → `kpis/live`.
+- Dos instalaciones: `public/clubes/` en `8718892` solo tiene `losjacarandas` y `padelclub`; `rambla/` y `clubdemo/`
+  están solo en `origin/claude/T-14-instalaciones` (PR #8).
+- Publicado: la publicación parcial de funciones del 03/12 06:15–06:22 y que Pages sigue en `45ac840` salen de la
+  entrada 07:15 de HANDOFF en la rama del PR #8 (no se consultó nada externo nuevo en esta revisión).
+
+**Hallazgos que cambian lo que decían los docs:**
+- **R-05 y R-05b siguen abiertos**, aunque TASK_BOARD marca T-02 como hecha: `huecoSimular` solo pide `requireStaff`
+  (no `requireDemoClub`), y `canActFor`/`armadoResponder` dejan a cualquier miembro actuar por un `isFakePlayer`.
+  La mitad de T-02 que sí está: las callables `demo*` exigen `DEMO_ENV=1` y club demo (AG11). No toqué TASK_BOARD.
+- **R-04 resuelto** (mails en la integración). **R-02 resuelto en el código, no en internet** (app vieja publicada).
+- **Riesgo nuevo R-14**: en internet conviven la app vieja (reservas directas desde el celular, sin candado) y
+  funciones nuevas con candado.
+- `DEVELOPMENT_STATUS.md` dice "Nada publicado"; ya no es exacto por la publicación parcial de funciones. No lo
+  toqué (fuera del pedido).
+
+**Pruebas (en la nube, sobre `8718892`; salidas en project files `informes/revision-docs-2026-12-03/salidas/`):**
+`npm run lint` → 0 · `cd functions && npx tsc --noEmit` → 0 · `npx vite build` → 0 (index 1,76 MB, aviso conocido) ·
+`cd functions && npm test` → salida 0, 150 renglones OK, 0 FALLA (RC1–RC6, agente 11 OK, WhatsApp 15/15) ·
+`test-demo-agente` 41 OK · `test-conversacion` 12/12 · planificador, simulador, resultados, parejas-demo OK ·
+pareja fija 16/16 · sumarse 13/13 · clientes 30/30 · `test-caja` → falla conocida T-00 (arreglo en PR #6).
+No corrí pruebas de navegador (`verify-*.cjs`).
+
+**Contratos que cambiaron:** ninguno.
+
+**Quedó a medias / riesgos:** cuando se unan los PR #6, #8 y #9, actualizar CURRENT_STATE §3 y §4.
+
+**Siguiente para Codex:** cerrar R-05/R-05b (`requireDemoClub` en `huecoSimular`; actuar por ficticios solo
+staff/plataforma en clubes demo) o corregir el estado de T-02 en TASK_BOARD.
+**Siguiente para Claude Code:** sin cambios respecto de la entrada de PR #8.
+
 ## 2026-12-03 07:50 (UY) · Claude Code · rama `claude/project-thread-lkrs28` · PR hacia `demo/integracion` (sin fusionar)
 
 Pedido de Ber: verificar en emuladores locales que una reserva y una cancelación del jugador aparezcan en la
@@ -570,6 +655,44 @@ La prueba deja de depender de que el anulado sea `demo_rec_7` o `demo_rec_9`.
 `public/clubes/rambla/manifest.webmanifest` ni la instalación separada “Armá Partido Club”.
 
 ---
+
+## 2026-12-03 06:10 (UY) · Codex · rama `codex/T-38-separacion-proyectos` · PR #5
+
+**Hecho:** por pedido de Ber, separación explícita de productos en `docs/PROJECT_SCOPE.md` y AGENTS.md.
+Consulta queda en su carpeta/repo local propios (`Agenda Pacientes`, rama `desarrollo`, commit `08203fc`), con
+HANDOFF independiente, sin remoto y con base/clave/copias ignoradas. No se copiaron código ni datos odontológicos
+a Armá Partido. Este trabajo vuelve a centrarse en la demo comercial de pádel.
+
+Referencias remotas actualizadas y base vigente `origin/demo/integracion` @ `4e1ab44`. PR #4 verificado como
+integrado; T-03b contrastada en los tres servicios del cliente. Existen Rambla, agente, virtuales, indicadores y
+centro de control: no rehacer T-05 a T-10 ni sus pantallas. PR #3 continúa abierto en borrador y no se tocó.
+
+Ber confirmó además teléfono + escritorio para Armá Partido (D-11): dos instalaciones sobre el mismo motor/datos,
+jugador en el teléfono y “Armá Partido Club” en la Mac. Se precisó T-14/T-33 y su aceptación sincronizada. Al
+contrastar instalación se encontró que `index.html` apunta a `/clubes/rambla/manifest.webmanifest`, aún ausente
+en public/clubes. Se registra la discrepancia y se deja la implementación al dueño del cliente; no se declara
+instalada la app de Rambla ni se modifica código de pantallas/manifiestos en esta tarea.
+
+**Pruebas:** `npm run lint` → OK · `npm run typecheck --prefix functions` → OK ·
+`npm run build --prefix functions` → OK · `node_modules/.bin/vite build` → OK (aviso conocido de bundle grande) ·
+`scripts/test-demo-agente.ts` → 41 OK · `scripts/test-conversacion.ts` → 12/12 OK ·
+`DEMO_ENV=1 npm test` en functions (Java y emuladores locales, proyecto `demo-armapartido`) → salida 0:
+suite completa aprobada, RC1–RC6 incluyendo 50 intentos, agente 11/11 y WhatsApp 15/15. Estas últimas pruebas
+ejecutan la lógica en emuladores; no usan el número ni envían mensajes. No hubo deploy ni cambios de servicios.
+La suite odontológica (31 pruebas) corresponde a su entrega anterior y no se atribuye a Armá Partido.
+
+**Contratos que cambiaron:** ninguno. Solo documentación y delimitación del alcance.
+
+**Quedó a medias / riesgos:** CURRENT_STATE.md y ARCHITECTURE.md conservan afirmaciones anteriores a T-03b y al
+agente; API_CONTRACTS §2.3 también sigue describiendo T-03b como futura. Contradicción registrada en PROJECT_SCOPE,
+sin reconstruir ni declarar ausentes esas funciones. `npm run check` todavía no existe (T-04), y la falla histórica
+de T-00 no se corrigió ni se volvió a ejecutar en esta revisión. El guion de navegador requiere horario 08–20 UY;
+no se ejecutó a las 06 h ni se alteró el reloj para aprobarlo. Nada de esta rama está publicado.
+
+**Siguiente para el otro agente:** Claude Code: T-14/T-33, manifiesto instalable “Armá Partido Club”; T-23/T-24,
+guion en dos navegadores dos veces de día; T-11/T-27, push al iPhone con Ber y autorización para configuración.
+Codex: revisión de cambios del agente/clock/fill y T-00/T-12/T-26 según prioridad. Mantener restricciones de no
+deploy, no main, no merge PR #3 y no tocar WhatsApp ni las demos existentes.
 
 ## 2026-12-03 05:00 (UY) · Claude Code · rama `demo/integracion` · sin PR (commits directos a la integración)
 
