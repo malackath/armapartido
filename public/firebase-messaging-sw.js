@@ -54,6 +54,19 @@ self.addEventListener('push', (event) => {
   );
 });
 
+// Destino del último toque, para la app que vuelve del segundo plano (misma forma que lee App.tsx).
+const PUSH_DESTINO_CACHE = 'armapartido-push-destino';
+const PUSH_DESTINO_KEY = '/__push-destino';
+async function guardarDestino(url) {
+  try {
+    if (!self.caches) return;
+    const cache = await self.caches.open(PUSH_DESTINO_CACHE);
+    await cache.put(PUSH_DESTINO_KEY, new Response(JSON.stringify({ url, at: Date.now() }), { headers: { 'content-type': 'application/json' } }));
+  } catch (e) {
+    /* sin almacenamiento queda el mensaje */
+  }
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) || '/';
@@ -67,8 +80,12 @@ self.addEventListener('notificationclick', (event) => {
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clientList) => {
       const client = clientList.find((c) => new URL(c.url).origin === self.location.origin);
       if (client) {
-        client.postMessage({ type: 'armapartido:abrir', url: absolute });
+        // En el iPhone el mensaje a una app en segundo plano se pierde (prueba 3 de Ber, 04/12/2026 11:13): la app
+        // vuelve al frente en Inicio. Por eso el destino queda también guardado en el almacenamiento del sitio y la
+        // app lo levanta al volver al frente (App.tsx, PUSH_DESTINO_CACHE). El mensaje queda como camino rápido.
+        await guardarDestino(absolute);
         if ('focus' in client) await client.focus().catch(() => undefined);
+        client.postMessage({ type: 'armapartido:abrir', url: absolute });
         return client;
       }
       if (self.clients.openWindow) {
