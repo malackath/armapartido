@@ -157,6 +157,9 @@ Los Jacarandás o plataforma) y desde el reloj. Mismo comportamiento que antes p
 sembrados de `demo/meta` quedan fijos. `seed-demo.ts` en emuladores escribe la muestra con el Admin SDK (no hace
 falta abrir reglas). Con esto la propuesta de reglas cerradas (PR #11) ya no rompe las demos existentes; publicarla
 sigue esperando orden de Ber.
+**Revisión de Ber (04/12):** el candado tiene dueño (token + vencimiento de 10 min que se renueva en cada lote; solo
+el dueño lo suelta), la defensa de entorno está dentro de `reiniciarMuestra` (cubre reloj, arnés y seed) y la puesta en
+hora sin forzar queda abierta a cualquier cuenta con sesión porque no elige clubes ni rutas (API_CONTRACTS §2.5b).
 
 ## Decisiones anteriores que siguen vigentes (resumen; detalle en CLAUDE.md y project files)
 - Categoría 1ra a 7ma, sin decimales en la UI; "cancha", nunca "pista"; sin afiliaciones FIP/AAP.

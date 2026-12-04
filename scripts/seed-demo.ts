@@ -71,6 +71,7 @@ async function main() {
     // Admin SDK contra el emulador: no pasa por las reglas (igual que el servidor) y no hace falta abrirlas.
     process.env.FIRESTORE_EMULATOR_HOST ??= '127.0.0.1:8080';
     process.env.GCLOUD_PROJECT ??= 'demo-armapartido';
+    process.env.DEMO_ENV = '1'; // reiniciarMuestra exige el entorno de demo; acá es el emulador (FIRESTORE_EMULATOR_HOST)
     const { db: adminDb } = await import('../functions/src/admin');
     const { reiniciarMuestra } = await import('../functions/src/muestra');
     await adminDb.doc('demo/meta').set({ uids, refreshingAt: null }, { merge: true });

@@ -129,8 +129,21 @@ mundo de siempre (`buildDemoWorld` alrededor de la hora de Montevideo). Reemplaz
 - Errores: sin sesión `unauthenticated`; fuera del entorno de demo `failed-precondition` ("El reinicio de la demo está
   apagado en este entorno."). Entorno de demo = `DEMO_ENV=1` **y** proyecto `armapartido-demo` o emuladores; en un
   proyecto de clubes reales nunca corre.
-- Candado: `demo/meta.refreshingAt` (3 min, en una transacción): dos visitas a la vez no rearman dos veces. Si falla a
-  mitad se suelta el candado.
+- Candado con dueño (revisión de Ber, 04/12): al tomarlo en una transacción se guardan `demo/meta.refreshToken`
+  (token de esa ejecución), `refreshingAt` (inicio) y `refreshUntil` (vencimiento = ahora + 10 min). La ejecución lo
+  renueva antes de cada lote de escritura o borrado; 10 min supera el tiempo máximo de quien la llama (callable 300 s,
+  reloj 60 s), así que mientras una ejecución viva trabaja nadie más entra. Solo el dueño del token lo renueva o lo
+  suelta (al terminar, junto con `resetAt`, o al fallar). Si una ejecución vieja encuentra otro token, deja de
+  escribir (`CandadoPerdido`) y no toca el candado nuevo; la callable lo responde como `ocupado`. Si la función se
+  cae, el candado vence solo y el próximo intento la completa. Un `refreshingAt` sin token (formato anterior) cuenta
+  como candado por 10 min.
+- Entorno: `reiniciarMuestra` comprueba `entornoDeMuestra()` en su primera línea, la llame quien la llame (callable,
+  reloj, `seed-demo` o pruebas): fuera de la demo tira error sin escribir nada.
+- Por qué cualquier cuenta con sesión puede pedir la puesta en hora sin forzar: es lo mismo que hace el reloj cada
+  minuto y lo mismo que antes hacía el celular de cualquier visitante al entrar, ahora sin permiso de escritura. Solo
+  rearma si está vencida, el candado impide dos a la vez y la entrada no elige nada: de `data` se lee solo
+  `forzar === true`; clubes, rutas y documentos están fijos en el código (prueba MU18: `clubId`, `clubes`, `ruta` o
+  `path` se ignoran y Rambla queda igual).
 - Escribe primero y borra después (lo viejo que no es del mundo nuevo, y lo creado mientras se escribía); quien mira
   nunca ve el club vacío. Defensa: si el mundo quisiera escribir en otro club, corta con error.
 - `demo/meta`: cambia solo `resetAt`, `resetBy` (`al_entrar:<uid>` \| `manual:<uid>` \| `reloj` \| `seed-demo`),

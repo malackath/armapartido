@@ -1,5 +1,6 @@
 // T-15b (04/12/2026): reinicio de la muestra (Los Jacarandás y Club del Parque) desde el servidor. Corre con `npm test`.
-// MU1–MU12: quién puede, cuándo rearma, candado, qué toca y qué no (Rambla, uids sembrados), y el camino del reloj.
+// MU1–MU19: quién puede, cuándo rearma, candado con dueño (concurrencia, ejecución larga, falla, ejecución vieja),
+// qué toca y qué no (Rambla, uids sembrados, entradas que la app no puede elegir), entorno y el camino del reloj.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -35,7 +36,9 @@ async function login(name, email) {
 }
 const code = async (p) => { try { await p; return 'ok'; } catch (e) { return String(e.code || e.message).replace(/^functions\//, ''); } };
 const META = db.doc('demo/meta');
-const setResetAt = (ms) => META.set({ resetAt: Timestamp.fromMillis(ms), refreshingAt: FieldValue.delete() }, { merge: true });
+const LIBRE = { refreshingAt: FieldValue.delete(), refreshToken: FieldValue.delete(), refreshUntil: FieldValue.delete() };
+const setResetAt = (ms) => META.set({ resetAt: Timestamp.fromMillis(ms), ...LIBRE }, { merge: true });
+const soltarTodo = () => META.set(LIBRE, { merge: true });
 async function huella(clubId) {
   const out = {};
   for (const sub of ['bookings', 'memberships', 'courts', 'clients']) {
@@ -73,6 +76,7 @@ await step('MU4. Al entrar con la muestra vencida (más de 2 h) la rearma el ser
   const m = (await META.get()).data();
   assert.ok(Date.now() - m.resetAt.toMillis() < 120000, 'resetAt no se actualizó');
   assert.equal(m.refreshingAt, undefined, 'quedó el candado puesto');
+  assert.equal(m.refreshToken, undefined, 'quedó el token del candado');
 });
 await step('MU5. La dueña fuerza el reinicio aunque esté en hora', async () => {
   const r = await duena.call('demoReiniciarMuestra', { forzar: true });
@@ -91,11 +95,11 @@ await step('MU7. Con otro uid en demo/meta, Equipo ya no es plataforma y se le n
     await META.set({ uids: metaAntes.uids }, { merge: true });
   }
 });
-await step('MU8. El candado: si otro reinicio empezó hace menos de 3 min, no arranca otro', async () => {
+await step('MU8. Candado del formato anterior (sin token, menos de 10 min): no arranca otro', async () => {
   await META.set({ refreshingAt: Timestamp.fromMillis(Date.now() - 30 * 1000) }, { merge: true });
   const r = await H.reiniciarMuestra({ forzar: true, motivo: 'prueba' });
   assert.deepEqual(r, { hecho: false, razon: 'ocupado' });
-  await META.set({ refreshingAt: FieldValue.delete() }, { merge: true });
+  await soltarTodo();
 });
 await step('MU9. Los uids sembrados de demo/meta no cambian con el reinicio', async () => {
   assert.equal(ordenado((await META.get()).get('uids')), uidsAntes);
@@ -129,12 +133,95 @@ await step('MU12. Reloj: sin forzar solo rearma vencida; hora y día de Montevid
   const r2 = await H.reiniciarMuestra({ forzar: false, motivo: 'reloj' });
   assert.deepEqual(r2, { hecho: false, razon: 'en_hora' });
 });
-await step('MU13. Sin DEMO_ENV la callable se niega (entorno no autorizado)', async () => {
+await step('MU13. Sin DEMO_ENV se niegan la callable Y la entrada interna (reloj, arnés, seed)', async () => {
   // Las funciones del emulador corren con DEMO_ENV=1; esto prueba la regla en el proceso de la prueba.
+  const antes = (await META.get()).get('resetAt')?.toMillis();
   process.env.DEMO_ENV = '';
   try {
     await assert.rejects(() => H.demoReiniciarMuestraCallable({ auth: { uid: 'x', token: {} }, data: { forzar: false } }), /apagado/);
+    await assert.rejects(() => H.reiniciarMuestra({ forzar: true, motivo: 'reloj' }), /apagado/);
   } finally { process.env.DEMO_ENV = '1'; }
+  assert.equal((await META.get()).get('resetAt')?.toMillis(), antes, 'escribió sin entorno de demo');
+});
+await step('MU14. Dos pedidos a la vez: rearma uno solo, el otro recibe "ocupado"', async () => {
+  await setResetAt(Date.now() - 3 * 3600 * 1000);
+  const rs = await Promise.all([
+    H.reiniciarMuestra({ forzar: false, motivo: 'a' }),
+    H.reiniciarMuestra({ forzar: false, motivo: 'b' }),
+    jugador.call('demoReiniciarMuestra', { forzar: false }),
+  ]);
+  assert.equal(rs.filter((r) => r.hecho).length, 1, JSON.stringify(rs));
+  for (const r of rs.filter((x) => !x.hecho)) assert.ok(['ocupado', 'en_hora'].includes(r.razon), JSON.stringify(r));
+  assert.ok(!H.candadoVivo((await META.get()).data(), Date.now()), 'quedó el candado puesto');
+});
+await step('MU15. Ejecución larga (más de 3 y de 5 min): el candado se renueva y nadie entra mientras trabaja', async () => {
+  let soltar; const espera = new Promise((r) => { soltar = r; });
+  let pausada; const llego = new Promise((r) => { pausada = r; });
+  const larga = H.reiniciarMuestra({ forzar: true, motivo: 'larga', gancho: async (etapa, n) => { if (etapa === 'escribir' && n === 1) { pausada(); await espera; } } });
+  await llego;
+  // Simula que pasaron 6 min desde que empezó (más que el candado viejo de 3 y que la callable de 5)…
+  await META.set({ refreshingAt: Timestamp.fromMillis(Date.now() - 6 * 60 * 1000) }, { merge: true });
+  // …pero el vencimiento renovado sigue adelante: otro reinicio, forzado o no, no arranca.
+  assert.deepEqual(await H.reiniciarMuestra({ forzar: true, motivo: 'intruso' }), { hecho: false, razon: 'ocupado' });
+  assert.deepEqual(await duena.call('demoReiniciarMuestra', { forzar: true }), { hecho: false, razon: 'ocupado' });
+  soltar();
+  const r = await larga;
+  assert.equal(r.hecho, true, JSON.stringify(r));
+  const m = (await META.get()).data();
+  assert.equal(m.resetBy, 'larga');
+  assert.ok(!H.candadoVivo(m, Date.now()));
+});
+await step('MU16. Falla durante la carga: suelta SU candado, no marca en hora, y el próximo intento la completa', async () => {
+  await setResetAt(Date.now() - 3 * 3600 * 1000);
+  const antes = (await META.get()).get('resetAt').toMillis();
+  await assert.rejects(() => H.reiniciarMuestra({ forzar: false, motivo: 'rompe', gancho: (etapa, n) => { if (etapa === 'escribir' && n === 2) throw new Error('falla simulada'); } }), /falla simulada/);
+  const m = (await META.get()).data();
+  assert.equal(m.refreshToken, undefined, 'quedó el candado de la ejecución fallida');
+  assert.equal(m.resetAt.toMillis(), antes, 'marcó en hora una carga que falló');
+  const r = await H.reiniciarMuestra({ forzar: false, motivo: 'reintento' });
+  assert.equal(r.hecho, true, JSON.stringify(r));
+});
+await step('MU17. Una ejecución vieja no suelta ni pisa el candado de una nueva', async () => {
+  let soltar; const espera = new Promise((r) => { soltar = r; });
+  let pausada; const llego = new Promise((r) => { pausada = r; });
+  const vieja = H.reiniciarMuestra({ forzar: true, motivo: 'vieja', gancho: async (etapa, n) => { if (etapa === 'escribir' && n === 1) { pausada(); await espera; } } });
+  await llego;
+  const tokenViejo = (await META.get()).get('refreshToken');
+  // La vieja quedó colgada y su candado venció: entra una nueva.
+  await META.set({ refreshUntil: Timestamp.fromMillis(Date.now() - 1000) }, { merge: true });
+  let soltarNueva; const esperaNueva = new Promise((r) => { soltarNueva = r; });
+  let pausadaNueva; const llegoNueva = new Promise((r) => { pausadaNueva = r; });
+  const nueva = H.reiniciarMuestra({ forzar: true, motivo: 'nueva', gancho: async (etapa, n) => { if (etapa === 'escribir' && n === 1) { pausadaNueva(); await esperaNueva; } } });
+  await llegoNueva;
+  const tokenNuevo = (await META.get()).get('refreshToken');
+  assert.notEqual(tokenNuevo, tokenViejo);
+  // Liberar con el token viejo no hace nada.
+  assert.equal(await H.soltarCandado(tokenViejo), false);
+  assert.equal((await META.get()).get('refreshToken'), tokenNuevo);
+  // La vieja retoma: al renovar ve que perdió el candado, corta y no toca el de la nueva.
+  soltar();
+  await assert.rejects(() => vieja, (e) => e instanceof H.CandadoPerdido);
+  assert.equal((await META.get()).get('refreshToken'), tokenNuevo, 'la vieja soltó el candado de la nueva');
+  soltarNueva();
+  const r = await nueva;
+  assert.equal(r.hecho, true);
+  assert.equal((await META.get()).get('resetBy'), 'nueva');
+  assert.ok(!H.candadoVivo((await META.get()).data(), Date.now()));
+});
+await step('MU18. Sin forzar no se eligen clubes ni rutas: lo que mande la app se ignora y Rambla no se toca', async () => {
+  const rambla = await huella('rambla_padel');
+  await setResetAt(Date.now() - 3 * 3600 * 1000);
+  const r = await jugador.call('demoReiniciarMuestra', { forzar: false, clubId: 'rambla_padel', clubes: ['rambla_padel'], ruta: 'clubs/rambla_padel/bookings', path: 'admins/x' });
+  assert.equal(r.hecho, true, JSON.stringify(r));
+  assert.deepEqual(await huella('rambla_padel'), rambla);
+  assert.equal((await db.doc('admins/x').get()).exists, false);
+  // Recién rearmada: otro pedido sin forzar no hace nada, y "forzar" que no sea true no fuerza.
+  assert.deepEqual(await jugador.call('demoReiniciarMuestra', { forzar: false }), { hecho: false, razon: 'en_hora' });
+  assert.deepEqual(await jugador.call('demoReiniciarMuestra', { forzar: 'true' }), { hecho: false, razon: 'en_hora' });
+  assert.deepEqual(await jugador.call('demoReiniciarMuestra', { forzar: 1 }), { hecho: false, razon: 'en_hora' });
+});
+await step('MU19. Sin sesión no se puede pedir nada', async () => {
+  await assert.rejects(() => H.demoReiniciarMuestraCallable({ data: { forzar: false } }), /entrar con tu cuenta/);
 });
 
 console.log(results.join('\n'));
