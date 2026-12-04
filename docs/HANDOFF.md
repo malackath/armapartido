@@ -13,6 +13,25 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-03 06:20 (UY) · Codex · rama `codex/T-00-test-caja` · PR #6
+
+**Hecho:** T-00 corregida sin fijar otro id de la semilla: `scripts/test-caja.ts` ahora obtiene todos los recuperados
+con estado `voided`, comprueba que la demo incluya al menos uno y verifica que ninguno figure en el informe mensual.
+La prueba deja de depender de que el anulado sea `demo_rec_7` o `demo_rec_9`.
+
+**Pruebas:** `node_modules/.bin/tsx scripts/test-caja.ts` → 8/8 OK · `npm run lint` → OK ·
+`npm run typecheck --prefix functions` → OK · `npm run build --prefix functions` → OK ·
+`node_modules/.bin/vite build` → OK (aviso conocido de bundle grande) · `git diff --check` → OK.
+
+**Contratos que cambiaron:** ninguno.
+
+**Quedó a medias / riesgos:** nada de T-00. No se publicaron cambios ni se modificaron servicios externos.
+
+**Siguiente para el otro agente:** T-14/T-33 sigue pendiente: en la integración no existe
+`public/clubes/rambla/manifest.webmanifest` ni la instalación separada “Armá Partido Club”.
+
+---
+
 ## 2026-12-03 05:00 (UY) · Claude Code · rama `demo/integracion` · sin PR (commits directos a la integración)
 
 Codex llegó al límite; Claude Code tomó sus tareas P0/P1 de la demo (pedido de Ber del 03/12). Resumen del estado en
