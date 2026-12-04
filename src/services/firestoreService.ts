@@ -2218,7 +2218,7 @@ export function subscribeRecoveries(clubId: string, onData: (r: RecoveryRecord[]
 
 export function subscribeMyStandbys(clubId: string, uid: string, cb: (items: Standby[]) => void): () => void {
   return onSnapshot(
-    query(collection(db, 'clubs', clubId, 'standbys'), where('uid', '==', uid)),
+    query(collection(db, 'clubs', clubId, 'standbys'), where('clubId', '==', clubId), where('uid', '==', uid)),
     (snap) => cb(snap.docs.map((d) => d.data() as Standby)),
     (err) => handleFirestoreError(err, OperationType.LIST, `clubs/${clubId}/standbys`)
   );
