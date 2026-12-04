@@ -33,9 +33,10 @@ const NOMBRES_F = ['Agustina', 'Camila', 'Carolina', 'Cecilia', 'Daniela', 'Flor
 const APELLIDOS = ['Acosta', 'Álvarez', 'Arrieta', 'Barreto', 'Bentancur', 'Bianchi', 'Cabrera', 'Cardozo', 'Castro', 'Correa', 'Da Rosa', 'De León', 'Díaz', 'Echeverría', 'Fagúndez', 'Fernández', 'Ferreira', 'García', 'Giménez', 'Gómez', 'González', 'Hernández', 'Laborde', 'Larrañaga', 'López', 'Machado', 'Martínez', 'Méndez', 'Morales', 'Núñez', 'Olivera', 'Ortiz', 'Pereira', 'Pintos', 'Ramírez', 'Rocha', 'Rodríguez', 'Sánchez', 'Silva', 'Sosa', 'Suárez', 'Techera', 'Vázquez', 'Viera', 'Zubiaurre'];
 
 /** Distribución de categorías (1ra a 7ma), en porcentaje. */
-// 04/12/2026 (ensayos de Ber): más 4ta y 5ta y menos 6ta, para que a cualquier hora de 8 a 20 la ventana de
-// categorías con más jugadores sea 4ta–5ta, la de Martín (antes 18/22/20: a la mañana ganaba 5ta–6ta).
-export const CATEGORY_SHARE = [3, 6, 11, 22, 26, 16, 16];
+export const CATEGORY_SHARE = [4, 7, 12, 18, 22, 20, 17];
+
+/** Fracción de hombres en cada categoría (1ra a 7ma). Total: 62 % (DEMO_PLAN §4). */
+export const MASCULINO_POR_CATEGORIA = [0.65, 0.6, 0.6, 0.78, 0.72, 0.4, 0.6];
 
 export type AvailabilityProfile = 'oficina' | 'mananero' | 'flexible' | 'fin_de_semana' | 'mediodia';
 const PROFILE_SHARE: [AvailabilityProfile, number][] = [
@@ -110,10 +111,21 @@ export function buildVirtualPlayers(seed = 42, count = VIRTUAL_COUNT): VirtualPl
     const j = Math.floor(r() * (i + 1));
     [cats[i], cats[j]] = [cats[j], cats[i]];
   }
+  // Género por categoría (04/12/2026, ensayos de Ber): el total sigue siendo 62 % masculino (DEMO_PLAN §4), pero
+  // repartido como en un club real, con más hombres en 4ta y 5ta y más mujeres en 6ta. Así, a cualquier hora de 8 a 20,
+  // la ventana masculina con más jugadores es 4ta–5ta, la de Martín (D-03). Antes el género salía al azar por jugador y
+  // a la mañana ganaba 5ta–6ta, que deja a Martín detrás de los de 6ta.
+  const generos: Gender[] = Array(cats.length).fill('femenino');
+  const hombres = Math.round(count * 0.62);
+  const porCat = MASCULINO_POR_CATEGORIA.map((f, i) => Math.round(f * cats.filter((c) => c === i + 1).length));
+  porCat[6] += hombres - porCat.reduce((a, b) => a + b, 0); // el redondeo se ajusta en 7ma
+  const vistos = Array(7).fill(0);
+  cats.forEach((c, i) => { if (vistos[c - 1]++ < porCat[c - 1]) generos[i] = 'masculino'; });
   const used = new Set<string>();
   const players: VirtualPlayer[] = [];
   for (let i = 0; i < count; i++) {
-    const gender: Gender = r() < 0.62 ? 'masculino' : 'femenino';
+    r(); // antes el género salía de acá; se consume igual para no mover el resto del azar
+    const gender: Gender = generos[i];
     let displayName = '';
     for (let t = 0; t < 50 && (!displayName || used.has(displayName)); t++) {
       const first = gender === 'masculino' ? NOMBRES_M[Math.floor(r() * NOMBRES_M.length)] : NOMBRES_F[Math.floor(r() * NOMBRES_F.length)];

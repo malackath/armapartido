@@ -25,14 +25,22 @@ antes **17 de 24** horarios dejaban a Martín en la 1ra tanda. A la mañana la v
 motor toma 6ta como centro y Martín, de 5ta, quedaba puesto 13 a 19 con tanda de 12) y a algunas horas salía 3ra–4ta
 (Martín afuera). El horario de cada virtual salía al azar, así que a ciertas horas casi no había 5ta.
 
-**Arreglo (solo datos del escenario):** reparto de categorías 3/6/11/22/26/16/16 (antes 4/7/12/18/22/20/17) y
-horarios repartidos parejo dentro de cada categoría y género (mismos nombres y géneros). Martín sigue en 5ta y el
-motor elige solo. Después: **24 de 24** (Martín puesto 1 a 3 en todos los horarios).
+**Arreglo, primera versión (`77620b6`, REEMPLAZADA):** cambiaba el reparto de categorías a 3/6/11/22/26/16/16.
+Ber pidió (04/12 08:26) conservar el reparto acordado en DEMO_PLAN y T-06; quedó descartado.
+
+**Arreglo vigente (solo datos del escenario; reparto de DEMO_PLAN intacto: 4/7/12/18/22/20/17 y 62 % masculino):**
+1. Género por categoría (`MASCULINO_POR_CATEGORIA` en `jugadores.ts`): más hombres en 4ta y 5ta y más mujeres en 6ta;
+   el total sigue en 62 % (93 de 150). Algunos virtuales cambian de nombre porque cambia su género.
+2. Horarios repartidos parejo dentro de cada categoría y género (mismas proporciones de perfiles).
+3. El turno vacío del guion (`targetSlot` en `rambla.ts`) es el primero, después de las 2 h 30, en el que al menos
+   `GENTE_TURNO_GUION` = 16 virtuales hombres de 4ta o 5ta pueden a esa hora. A media tarde de un día de semana casi
+   nadie puede y la ventana del motor dependía de quién ya jugaba en las otras canchas.
+Martín sigue en 5ta y el motor elige solo. Resultado por hora: **24 de 24** (Martín puesto 1 a 6, tanda de 12).
 
 **Arreglo del ensayo:** `verify-demo-ia.cjs` toca el "Me sumo" de la invitación de la Cancha 3 (antes el primero de
 la pantalla, que podía ser el del suplente de mañana).
 
-**Ensayos con reglas cerradas y hora real (commit probado `77620b6`):** emuladores `demo-armapartido` con
+**Historial, primera versión del arreglo — ensayos con reglas cerradas y hora real (commit `77620b6`, reemplazado):** emuladores `demo-armapartido` con
 `firebase.demo-cerrada.json`, siembra con Admin SDK 08:19:59, escenario base recargado antes de cada corrida.
 Corrida 1 08:20:08–08:21:24 **10/10**; corrida 2 08:21:30–08:22:43 **10/10**. `check-demo-datos.mjs` después de
 cada una: 791 reservas vivas, **0** canchas y **0** jugadores con reservas que se pisan. Otras pruebas: escenario
