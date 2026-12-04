@@ -13,6 +13,30 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-04 08:20 (UY) · Claude Code · rama `claude/escenario-rambla-horario` · PR aparte (sobre el PR #14)
+
+**Coordinación con Codex:** por pedido de Ber (04/12 08:09) Claude Code toca archivos de la zona de Codex:
+`src/demo/escenarios/jugadores.ts` (datos de los virtuales), `functions/test/escenario-hora.emulator.mjs` (nuevo),
+`functions/test/run-all.sh` y `functions/test/whatsapp.emulator.mjs` (WA6). El motor (`agente.ts`, `fillRules.ts`,
+ranking y ventanas) NO se tocó. Codex: revisar el PR.
+
+**Causa confirmada con hora inyectada** (escenario base real + agente real, viernes, lunes y sábado de 8 a 20):
+antes **17 de 24** horarios dejaban a Martín en la 1ra tanda. A la mañana la ventana con más gente salía 5ta–6ta (el
+motor toma 6ta como centro y Martín, de 5ta, quedaba puesto 13 a 19 con tanda de 12) y a algunas horas salía 3ra–4ta
+(Martín afuera). El horario de cada virtual salía al azar, así que a ciertas horas casi no había 5ta.
+
+**Arreglo (solo datos del escenario):** reparto de categorías 3/6/11/22/26/16/16 (antes 4/7/12/18/22/20/17) y
+horarios repartidos parejo dentro de cada categoría y género (mismos nombres y géneros). Martín sigue en 5ta y el
+motor elige solo. Después: **24 de 24** (Martín puesto 1 a 3 en todos los horarios).
+
+**Arreglo del ensayo:** `verify-demo-ia.cjs` toca el "Me sumo" de la invitación de la Cancha 3 (antes el primero de
+la pantalla, que podía ser el del suplente de mañana).
+
+**Dependencia con el PR #14:** esta rama sale de `claude/T-15b-reinicio-servidor` (los ensayos con reglas cerradas
+necesitan la siembra con Admin SDK de T-15b). Unir después del #14; hasta entonces el PR muestra también sus commits.
+
+---
+
 ## 2026-12-04 08:20 (UY) · Claude Code · rama `claude/T-15b-reinicio-servidor` · PR #14 (abierto; NO listo)
 
 **Ensayos de Rambla con reglas cerradas (punto 5 de la revisión de Ber), commit probado `40c2fce`:**

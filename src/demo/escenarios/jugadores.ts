@@ -33,7 +33,9 @@ const NOMBRES_F = ['Agustina', 'Camila', 'Carolina', 'Cecilia', 'Daniela', 'Flor
 const APELLIDOS = ['Acosta', 'Álvarez', 'Arrieta', 'Barreto', 'Bentancur', 'Bianchi', 'Cabrera', 'Cardozo', 'Castro', 'Correa', 'Da Rosa', 'De León', 'Díaz', 'Echeverría', 'Fagúndez', 'Fernández', 'Ferreira', 'García', 'Giménez', 'Gómez', 'González', 'Hernández', 'Laborde', 'Larrañaga', 'López', 'Machado', 'Martínez', 'Méndez', 'Morales', 'Núñez', 'Olivera', 'Ortiz', 'Pereira', 'Pintos', 'Ramírez', 'Rocha', 'Rodríguez', 'Sánchez', 'Silva', 'Sosa', 'Suárez', 'Techera', 'Vázquez', 'Viera', 'Zubiaurre'];
 
 /** Distribución de categorías (1ra a 7ma), en porcentaje. */
-export const CATEGORY_SHARE = [4, 7, 12, 18, 22, 20, 17];
+// 04/12/2026 (ensayos de Ber): más 4ta y 5ta y menos 6ta, para que a cualquier hora de 8 a 20 la ventana de
+// categorías con más jugadores sea 4ta–5ta, la de Martín (antes 18/22/20: a la mañana ganaba 5ta–6ta).
+export const CATEGORY_SHARE = [3, 6, 11, 22, 26, 16, 16];
 
 export type AvailabilityProfile = 'oficina' | 'mananero' | 'flexible' | 'fin_de_semana' | 'mediodia';
 const PROFILE_SHARE: [AvailabilityProfile, number][] = [
@@ -153,6 +155,18 @@ export function buildVirtualPlayers(seed = 42, count = VIRTUAL_COUNT): VirtualPl
       if (!p.friends.includes(f.uid)) p.friends.push(f.uid);
     }
     if (r() < 0.05 && near.length) p.avoidUids.push(near[Math.floor(r() * near.length)].uid);
+  }
+  // Horarios repartidos parejo dentro de cada categoría y género (04/12/2026): así, a cualquier hora, los que pueden
+  // jugar siguen la misma distribución de categorías que el club. Antes el horario salía al azar por jugador y a
+  // ciertas horas quedaban casi sin 5ta. El azar de arriba se consume igual: nombres y géneros no cambian.
+  const groups = new Map<string, VirtualPlayer[]>();
+  for (const p of players) groups.set(`${p.category}_${p.gender}`, [...(groups.get(`${p.category}_${p.gender}`) ?? []), p]);
+  for (const g of groups.values()) {
+    const cuota = PROFILE_SHARE.map(([prof, pct]) => ({ prof, exacto: (pct * g.length) / 100, n: Math.floor((pct * g.length) / 100) }));
+    let resto = g.length - cuota.reduce((a, c) => a + c.n, 0);
+    for (const c of [...cuota].sort((a, b) => b.exacto - b.n - (a.exacto - a.n))) if (resto-- > 0) c.n++;
+    const lista = cuota.flatMap((c) => Array<AvailabilityProfile>(c.n).fill(c.prof));
+    g.forEach((p, i) => { p.profile = lista[i]; p.weeklyAvailability = availabilityFor(lista[i]); });
   }
   return players;
 }

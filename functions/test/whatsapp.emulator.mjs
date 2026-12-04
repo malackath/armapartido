@@ -116,6 +116,9 @@ await step('WA6. "Me sumo" otra vez no lo duplica; "No puedo" sin invitaciones a
   assert.match(textos(r), /Adentro|No pude/);
   const s = (await cRef.collection('fillSearches').doc(search.id).get()).data();
   assert.equal(s.filledUids.filter((u) => u === BER).length, 1);
+  // Premisa del caso: sin otras invitaciones abiertas. Desde el escenario del 04/12 Martín también puede estar invitado
+  // al suplente de mañana (sube en el orden); se cierran a mano para probar el aviso.
+  for (const d of (await cRef.collection('fillInvites').where('uid', '==', BER).where('status', '==', 'sent').get()).docs) await d.ref.update({ status: 'expired' });
   const r2 = await msg('no puedo', plus(45));
   assert.match(textos(r2), /No tenés invitaciones abiertas/);
 });
