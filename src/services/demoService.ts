@@ -50,8 +50,8 @@ export function useOpenInvites(clubId?: string): { searches: FillSearch[]; invit
   const [invites, setInvites] = useState<FillInvite[]>([]);
   useEffect(() => {
     if (!clubId) return;
-    const u1 = onSnapshot(query(collection(db, 'clubs', clubId, 'fillSearches'), where('status', '==', 'searching')), (s) => setSearches(s.docs.map((d) => d.data() as FillSearch)), () => setSearches([]));
-    const u2 = onSnapshot(query(collection(db, 'clubs', clubId, 'fillInvites'), where('status', '==', 'sent')), (s) => setInvites(s.docs.map((d) => d.data() as FillInvite)), () => setInvites([]));
+    const u1 = onSnapshot(query(collection(db, 'clubs', clubId, 'fillSearches'), where('clubId', '==', clubId), where('status', '==', 'searching')), (s) => setSearches(s.docs.map((d) => d.data() as FillSearch)), () => setSearches([]));
+    const u2 = onSnapshot(query(collection(db, 'clubs', clubId, 'fillInvites'), where('clubId', '==', clubId), where('status', '==', 'sent')), (s) => setInvites(s.docs.map((d) => d.data() as FillInvite)), () => setInvites([]));
     return () => { u1(); u2(); };
   }, [clubId]);
   return { searches, invites };
