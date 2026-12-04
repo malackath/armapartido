@@ -94,7 +94,10 @@ await step('AG4. Ber toca "Me sumo" y entra (claimSeat real)', async () => {
 
 await step('AG5. Los virtuales contestan con su demora y se completa el partido: reserva confirmada con candado', async () => {
   let s;
-  for (let t = 15; t <= 600; t += 15) {
+  // Hasta 30 min: las respuestas de los virtuales dependen del id de la búsqueda (al azar), así que a veces la 1ra
+  // tanda no alcanza y completa la 2da, que el reloj abre a los 20 min (searchTiming). Antes se miraban solo 10 min
+  // y la prueba fallaba por azar (04/12/2026).
+  for (let t = 15; t <= 1800; t += 15) {
     await H.processVirtuals(CLUB, plus(t));
     s = (await cRef.collection('fillSearches').doc(search.id).get()).data();
     if (s.status !== 'searching') break;
@@ -110,7 +113,7 @@ await step('AG5. Los virtuales contestan con su demora y se completa el partido:
 });
 
 await step('AG6. La decisión queda "filled" con acciones de humano y virtuales, tiempo, candado y recuperado', async () => {
-  await H.syncAgentDecisions(CLUB, plus(700));
+  await H.syncAgentDecisions(CLUB, plus(1900));
   const d = (await cRef.collection('agentDecisions').doc(decision.id).get()).data();
   assert.equal(d.outcome, 'filled');
   const won = d.actions.filter((a) => a.what === 'seat_won');
@@ -124,7 +127,7 @@ await step('AG6. La decisión queda "filled" con acciones de humano y virtuales,
 });
 
 await step('AG7. Indicadores en vivo: partido generado y recuperado del día', async () => {
-  const k = await H.updateLiveKpis(CLUB, plus(700));
+  const k = await H.updateLiveKpis(CLUB, plus(1900));
   assert.ok(k.matchesGeneratedToday >= 1, `partidos ${k.matchesGeneratedToday}`);
   assert.ok(k.recoveredAmountPendingToday > 0, 'recuperado pendiente');
   assert.ok(k.invitesWon >= 3 && k.occupancyPct > 0);
@@ -132,9 +135,9 @@ await step('AG7. Indicadores en vivo: partido generado y recuperado del día', a
 });
 
 await step('AG8. "Simular cancelación": un virtual se baja por el camino real y el agente registra la búsqueda de reemplazo', async () => {
-  const r = await H.simulateCancel({ clubId: CLUB, nowDate: plus(800) });
+  const r = await H.simulateCancel({ clubId: CLUB, nowDate: plus(2000) });
   assert.ok(['searching', 'cancelled', 'filled'].includes(r.status) || r.searchId, JSON.stringify(r));
-  await H.syncAgentDecisions(CLUB, plus(810));
+  await H.syncAgentDecisions(CLUB, plus(2010));
   const fills = (await cRef.collection('agentDecisions').where('kind', '==', 'fill_seat').get()).docs.map((d) => d.data());
   assert.ok(fills.length >= 1, 'sin decisión de reemplazo');
 });
