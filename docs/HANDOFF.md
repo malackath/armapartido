@@ -13,6 +13,30 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-04 04:00 (UY) · Claude Code · rama `claude/T-15b-reinicio-servidor` · PR #14 (abierto, sin fusionar ni publicar)
+
+Revisión de Ber al PR #14 (04/12 03:25 UY), puntos 1 a 4 y 6:
+- **Candado con dueño** (`functions/src/muestra.ts`): cada ejecución toma `demo/meta.refreshToken` + `refreshUntil`
+  (10 min, más que la callable de 300 s y el reloj de 60 s) y lo renueva antes de cada lote. Solo el dueño lo suelta,
+  al terminar (junto con `resetAt`) o al fallar. Una ejecución vieja que encuentra otro token corta (`CandadoPerdido`)
+  sin tocar el candado nuevo; la callable lo responde como `ocupado`.
+- **Entorno**: `reiniciarMuestra` exige `entornoDeMuestra()` en su primera línea: cubre la callable, el reloj, el arnés
+  y `seed-demo` (que en emuladores pone `DEMO_ENV=1`).
+- **Puesta en hora sin forzar**: documentado en API_CONTRACTS §2.5b y T-D18 por qué cualquier cuenta con sesión puede
+  pedirla (no elige clubes ni rutas; solo `forzar === true` cuenta).
+- Pruebas nuevas MU13–MU19: entorno (callable y entrada interna), dos pedidos a la vez, ejecución larga (más de 3 y
+  5 min), falla durante la carga, ejecución vieja contra una nueva, entradas con `clubId`/`ruta`/`path` ignoradas y
+  Rambla intacta, sin sesión.
+
+**Pruebas:** `cd functions && npm test` → salida 0, **170 OK, 0 FALLA** (Muestra 19/19) · `npm run check` → todo OK ·
+con reglas cerradas, demo sembrada y Rambla base: `verify-muestra-reglas.cjs` **11/11**. Evidencias: project files
+`informes/integracion-2026-12-04/revision-ber/`.
+
+**Pendiente:** punto 5, dos ensayos completos de `verify-demo-ia.cjs` con reglas cerradas (solo de 8 a 20 h UY),
+programados para las 8:10 del 04/12; después de cada uno, `check-demo-datos.mjs` (reservas y jugadores sin choques).
+
+---
+
 ## 2026-12-04 00:00 (UY) · Claude Code · rama `claude/T-15b-reinicio-servidor` · PR de T-15b a demo/integracion (sin publicar)
 
 Pedido de Ber (03/12 22:25 UY): fusionar #6 → #9 → #8 → #13 → #12 → #11 → #5 → #10 en `demo/integracion`, verificar y
