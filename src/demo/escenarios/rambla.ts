@@ -108,15 +108,28 @@ function covers(av: AvailabilityWindow[], date: string, start: number, end: numb
   return av.some((w) => w.dayOfWeek === dow && w.startMinute <= start && w.endMinute >= end);
 }
 
-/** Primer turno de la grilla que empieza al menos `lead` minutos después de ahora (hoy o mañana). */
-export function targetSlot(club: Club, today: string, nowMinute: number, lead = RAMBLA_MIN_LEAD): { date: string; startMinute: number } {
+/**
+ * El turno vacío del guion: el primero de la grilla que empieza al menos `lead` minutos después de ahora (hoy o
+ * mañana) y en el que hay gente para armarlo (`hayGente`, ver GENTE_TURNO_GUION). A media tarde de un día de semana
+ * casi nadie puede (solo los "flexibles"): un club real tampoco esperaría llenar esa cancha.
+ */
+export function targetSlot(club: Club, today: string, nowMinute: number, lead = RAMBLA_MIN_LEAD, hayGente: (date: string, startMinute: number) => boolean = () => true): { date: string; startMinute: number } {
   const slots = generateDaySlots(club);
-  const t = slots.find((s) => s.startMinute >= nowMinute + lead && s.startMinute < H(21));
+  const t = slots.find((s) => s.startMinute >= nowMinute + lead && s.startMinute < H(21) && hayGente(today, s.startMinute));
   if (t) return { date: today, startMinute: t.startMinute };
   // Tarde a la noche: el primer turno de la tarde de mañana (de día, fuera del silencio de 23 a 8).
-  const tomorrowStart = slots.find((s) => s.startMinute >= H(17)) ?? slots[0];
-  return { date: addDaysISO(today, 1), startMinute: tomorrowStart.startMinute };
+  const tomorrow = addDaysISO(today, 1);
+  const tomorrowStart = slots.find((s) => s.startMinute >= H(17) && hayGente(tomorrow, s.startMinute)) ?? slots.find((s) => s.startMinute >= H(17)) ?? slots[0];
+  return { date: tomorrow, startMinute: tomorrowStart.startMinute };
 }
+
+/**
+ * Cuántos jugadores tienen que poder a esa hora para elegirla como turno del guion (04/12/2026, ensayos de Ber):
+ * virtuales del género de Martín, de su categoría o la de al lado hacia arriba (4ta y 5ta). Con menos, a esa hora los
+ * que pueden son tan pocos que la ventana del motor depende de quién ya juega en las otras canchas, y Martín puede
+ * quedar fuera de la 1ra tanda. El motor decide igual que siempre; esto solo elige qué cancha queda vacía.
+ */
+export const GENTE_TURNO_GUION = 16;
 
 /**
  * Arma el club. `now` es la hora de Montevideo (el servidor corre con TZ America/Montevideo).
@@ -134,7 +147,10 @@ export function buildRamblaWorld(p: { humans: RamblaHumans; scenario: DemoScenar
   const put = (path: string, data: object) => docs.push({ path, data: { ...data } as Record<string, unknown> });
 
   const probe = ramblaClub(humans.dueno, 1);
-  const target = scenario === 'base' || scenario === 'cancelacion' ? targetSlot(probe, today, nowMinute) : undefined;
+  const virtualsForTarget = buildVirtualPlayers(seed);
+  const hayGente = (date: string, start: number) =>
+    virtualsForTarget.filter((v) => v.gender === 'masculino' && (v.category === 4 || v.category === 5) && covers(v.weeklyAvailability, date, start, start + SLOT)).length >= GENTE_TURNO_GUION;
+  const target = scenario === 'base' || scenario === 'cancelacion' ? targetSlot(probe, today, nowMinute, RAMBLA_MIN_LEAD, hayGente) : undefined;
   const horizonDays: 1 | 2 = target && target.date !== today ? 2 : 1;
   const club = ramblaClub(humans.dueno, horizonDays);
   put(base, club);

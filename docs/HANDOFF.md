@@ -13,6 +13,65 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-04 08:55 (UY) · Claude Code · rama `claude/escenario-rambla-horario` · PR #15 (abierto; unir después del #14)
+
+**Coordinación con Codex:** por pedido de Ber (04/12 08:09) Claude Code toca archivos de la zona de Codex:
+`src/demo/escenarios/jugadores.ts` (datos de los virtuales), `functions/test/escenario-hora.emulator.mjs` (nuevo),
+`functions/test/run-all.sh`, `functions/test/whatsapp.emulator.mjs` (WA6), `functions/test/agente.emulator.mjs` (AG5)
+y `functions/test/harness.ts` (exporta `buildVirtualPlayers`, `virtualAnswer`, `DEFAULT_VIRTUAL`). El motor (`agente.ts`, `fillRules.ts`,
+ranking y ventanas) NO se tocó. Codex: revisar el PR.
+
+**Causa confirmada con hora inyectada** (escenario base real + agente real, viernes, lunes y sábado de 8 a 20):
+antes **17 de 24** horarios dejaban a Martín en la 1ra tanda. A la mañana la ventana con más gente salía 5ta–6ta (el
+motor toma 6ta como centro y Martín, de 5ta, quedaba puesto 13 a 19 con tanda de 12) y a algunas horas salía 3ra–4ta
+(Martín afuera). El horario de cada virtual salía al azar, así que a ciertas horas casi no había 5ta.
+
+**Arreglo, primera versión (`77620b6`, REEMPLAZADA):** cambiaba el reparto de categorías a 3/6/11/22/26/16/16.
+Ber pidió (04/12 08:26) conservar el reparto acordado en DEMO_PLAN y T-06; quedó descartado.
+
+**Arreglo vigente (solo datos del escenario; reparto de DEMO_PLAN intacto: 4/7/12/18/22/20/17 y 62 % masculino):**
+1. Género por categoría (`MASCULINO_POR_CATEGORIA` en `jugadores.ts`): más hombres en 4ta y 5ta y más mujeres en 6ta;
+   el total sigue en 62 % (93 de 150). Algunos virtuales cambian de nombre porque cambia su género.
+2. Horarios repartidos parejo dentro de cada categoría y género (mismas proporciones de perfiles).
+3. El turno vacío del guion (`targetSlot` en `rambla.ts`) es el primero, después de las 2 h 30, en el que al menos
+   `GENTE_TURNO_GUION` = 16 virtuales hombres de 4ta o 5ta pueden a esa hora. A media tarde de un día de semana casi
+   nadie puede y la ventana del motor dependía de quién ya jugaba en las otras canchas.
+4. "No contesta nunca" exactamente 10 % (15 de 150, DEMO_PLAN §4), repartido parejo por categoría y género con la
+   misma tirada (`SILENT_SHARE`). Antes salían 17 y 5ta masculino tenía 5 de 24: la 1ra tanda de Martín traía 3 o 4
+   que nunca contestan y el partido a veces no se completaba (así falló AG5 en la suite del commit `09ed7a8`).
+Martín sigue en 5ta y el motor elige solo. Resultado por hora: **24 de 24**: Martín en la 1ra tanda (puesto 1 a 6,
+tanda de 12) y chance de completar con la 1ra tanda entre 88 y 100 % (se estima con 2000 ids de búsqueda; mínimo
+pedido 85 %; el resto es el azar propio de la simulación y lo completa la 2da tanda a los 10–20 min).
+
+**AG5 era una prueba que dependía del azar:** las respuestas de los virtuales dependen del id de la búsqueda
+(`makeId`, al azar en cada corrida). AG5 miraba 10 min y la 2da tanda llega a los 20; ahora mira 30 min, como el reloj.
+
+**T-06:** el reparto de categorías (±2 pp), el 62 % masculino y el 10 % que no contesta quedan como en DEMO_PLAN; lo
+nuevo es cómo se reparten dentro del club (género por categoría, horarios y mudos parejos por grupo).
+
+**Arreglo del ensayo:** `verify-demo-ia.cjs` toca el "Me sumo" de la invitación de la Cancha 3 (antes el primero de
+la pantalla, que podía ser el del suplente de mañana).
+
+**Historial, primera versión del arreglo — ensayos con reglas cerradas y hora real (commit `77620b6`, reemplazado):** emuladores `demo-armapartido` con
+`firebase.demo-cerrada.json`, siembra con Admin SDK 08:19:59, escenario base recargado antes de cada corrida.
+Corrida 1 08:20:08–08:21:24 **10/10**; corrida 2 08:21:30–08:22:43 **10/10**. `check-demo-datos.mjs` después de
+cada una: 791 reservas vivas, **0** canchas y **0** jugadores con reservas que se pisan. Otras pruebas: escenario
+por hora 24/24; `cd functions && npm test` 193 OK + WA6 (premisa, arreglada; `whatsapp.emulator.mjs` 15/15 al
+re-correrlo); `npm run check` todo OK. Evidencias: project files `informes/integracion-2026-12-04/ensayos-rambla-2/`
+(resumen, salidas, capturas) y `ensayos-rambla/diagnostico-antes.txt` / `diagnostico-despues.txt`.
+
+**Ensayos vigentes — commit `7a3575d`, reglas cerradas y hora real:** emuladores `demo-armapartido` con
+`firebase.demo-cerrada.json`, siembra con Admin SDK 08:47:20, escenario base recargado antes de cada corrida (turno
+del guion: hoy 12:30, Cancha 3). Corrida 1 08:47:31–08:48:41 **10/10**; corrida 2 08:48:48–08:50:08 **10/10**.
+`check-demo-datos.mjs` después de cada una: 791 reservas vivas, **0** canchas y **0** jugadores con reservas que se
+pisan. `cd functions && npm test` **194 OK, salida 0** (incluye escenario por hora 24/24); `npm run check` todo OK.
+Evidencias: project files `informes/integracion-2026-12-04/ensayos-rambla-3/`.
+
+**Dependencia con el PR #14:** esta rama sale de `claude/T-15b-reinicio-servidor` (los ensayos con reglas cerradas
+necesitan la siembra con Admin SDK de T-15b). Unir después del #14; hasta entonces el PR muestra también sus commits.
+
+---
+
 ## 2026-12-04 08:20 (UY) · Claude Code · rama `claude/T-15b-reinicio-servidor` · PR #14 (abierto; NO listo)
 
 **Ensayos de Rambla con reglas cerradas (punto 5 de la revisión de Ber), commit probado `40c2fce`:**

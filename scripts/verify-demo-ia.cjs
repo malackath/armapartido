@@ -122,14 +122,28 @@ const until = async (fn, ms = 60000, every = 1500) => {
     if (!/No los avisó/i.test(t)) throw new Error('sin excluidos');
   });
 
+  // Índice del botón "Me sumo" cuya tarjeta (el ancestro más alto con un solo "Me sumo") nombra la Cancha 3; -1 si no hay.
+  const meSumoCancha3 = () => phone.evaluate(() => {
+    const bs = [...document.querySelectorAll('button')].filter((b) => (b.textContent || '').trim() === 'Me sumo');
+    const cardOf = (el) => {
+      let c = el;
+      while (c.parentElement && [...c.parentElement.querySelectorAll('button')].filter((b) => (b.textContent || '').trim() === 'Me sumo').length === 1) c = c.parentElement;
+      return c.textContent || '';
+    };
+    return bs.findIndex((b) => /Cancha 3/.test(cardOf(b)));
+  });
+
   await step('3. La IA manda las invitaciones (1ra tanda) y le llega a Martín en el iPhone', async () => {
     await phone.goto(`${URL}/?club=rambla&tab=home`);
-    await until(async () => (await phone.getByRole('button', { name: 'Me sumo' }).count()) > 0, 60000);
+    await until(async () => (await meSumoCancha3()) >= 0, 60000);
     await shot(phone, '03-invitacion-iphone');
   });
 
   await step('4. Martín confirma con "Me sumo" (gana el lugar de verdad)', async () => {
-    await phone.getByRole('button', { name: 'Me sumo' }).first().click();
+    // El "Me sumo" de la invitación de la Cancha 3 (puede haber otras invitaciones, p. ej. el suplente de mañana).
+    const idx = await meSumoCancha3();
+    if (idx < 0) throw new Error('no está la invitación de la Cancha 3');
+    await phone.getByRole('button', { name: 'Me sumo' }).nth(idx).click();
     // Después del "Me sumo", Inicio muestra el partido en "Tu próximo partido" (Cancha 3, buscando a los que faltan).
     await until(async () => /Tus? próximos? partidos?[\s\S]*Cancha 3/i.test(await phone.locator('main').innerText()), 30000);
     await shot(phone, '04-me-sume');

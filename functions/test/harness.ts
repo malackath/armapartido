@@ -24,3 +24,5 @@ export { procesarEntrada, crearCodigo, cambiarAjustes, firmar, firmaValida, envi
 export { pedirPartido } from '../src/agente';
 export { notify } from '../src/notify';
 export { addDaysISO } from '../../src/lib/padelUtils';
+export { buildVirtualPlayers } from '../../src/demo/escenarios/jugadores';
+export { virtualAnswer, DEFAULT_VIRTUAL } from '../../src/demo/escenarios/virtuales';

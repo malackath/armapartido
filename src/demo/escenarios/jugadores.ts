@@ -35,6 +35,11 @@ const APELLIDOS = ['Acosta', 'Álvarez', 'Arrieta', 'Barreto', 'Bentancur', 'Bia
 /** Distribución de categorías (1ra a 7ma), en porcentaje. */
 export const CATEGORY_SHARE = [4, 7, 12, 18, 22, 20, 17];
 
+/** Fracción de hombres en cada categoría (1ra a 7ma). Total: 62 % (DEMO_PLAN §4). */
+/** Parte de los virtuales que no contesta nunca (DEMO_PLAN §4: 10 %). */
+export const SILENT_SHARE = 0.1;
+export const MASCULINO_POR_CATEGORIA = [0.65, 0.6, 0.6, 0.78, 0.72, 0.4, 0.6];
+
 export type AvailabilityProfile = 'oficina' | 'mananero' | 'flexible' | 'fin_de_semana' | 'mediodia';
 const PROFILE_SHARE: [AvailabilityProfile, number][] = [
   ['oficina', 35],
@@ -108,10 +113,22 @@ export function buildVirtualPlayers(seed = 42, count = VIRTUAL_COUNT): VirtualPl
     const j = Math.floor(r() * (i + 1));
     [cats[i], cats[j]] = [cats[j], cats[i]];
   }
+  // Género por categoría (04/12/2026, ensayos de Ber): el total sigue siendo 62 % masculino (DEMO_PLAN §4), pero
+  // repartido como en un club real, con más hombres en 4ta y 5ta y más mujeres en 6ta. Así, a cualquier hora de 8 a 20,
+  // la ventana masculina con más jugadores es 4ta–5ta, la de Martín (D-03). Antes el género salía al azar por jugador y
+  // a la mañana ganaba 5ta–6ta, que deja a Martín detrás de los de 6ta.
+  const generos: Gender[] = Array(cats.length).fill('femenino');
+  const hombres = Math.round(count * 0.62);
+  const porCat = MASCULINO_POR_CATEGORIA.map((f, i) => Math.round(f * cats.filter((c) => c === i + 1).length));
+  porCat[6] += hombres - porCat.reduce((a, b) => a + b, 0); // el redondeo se ajusta en 7ma
+  const vistos = Array(7).fill(0);
+  cats.forEach((c, i) => { if (vistos[c - 1]++ < porCat[c - 1]) generos[i] = 'masculino'; });
   const used = new Set<string>();
   const players: VirtualPlayer[] = [];
+  const silencioRoll: number[] = [];
   for (let i = 0; i < count; i++) {
-    const gender: Gender = r() < 0.62 ? 'masculino' : 'femenino';
+    r(); // antes el género salía de acá; se consume igual para no mover el resto del azar
+    const gender: Gender = generos[i];
     let displayName = '';
     for (let t = 0; t < 50 && (!displayName || used.has(displayName)); t++) {
       const first = gender === 'masculino' ? NOMBRES_M[Math.floor(r() * NOMBRES_M.length)] : NOMBRES_F[Math.floor(r() * NOMBRES_F.length)];
@@ -122,7 +139,9 @@ export function buildVirtualPlayers(seed = 42, count = VIRTUAL_COUNT): VirtualPl
     const sideRoll = r();
     const courtSide: CourtSide = sideRoll < 0.45 ? 'drive' : sideRoll < 0.85 ? 'reves' : 'indistinto';
     const invitesRoll = r();
-    const silent = r() < 0.1;
+    const silenceRoll = r();
+    silencioRoll.push(silenceRoll);
+    const silent = silenceRoll < 0.1;
     const avoidHours = r() < 0.3 ? [[8, 9], [12, 14], [21, 22]][Math.floor(r() * 3)] : [];
     players.push({
       uid: virtualUid(i + 1),
@@ -153,6 +172,31 @@ export function buildVirtualPlayers(seed = 42, count = VIRTUAL_COUNT): VirtualPl
       if (!p.friends.includes(f.uid)) p.friends.push(f.uid);
     }
     if (r() < 0.05 && near.length) p.avoidUids.push(near[Math.floor(r() * near.length)].uid);
+  }
+  // Horarios repartidos parejo dentro de cada categoría y género (04/12/2026): así, a cualquier hora, los que pueden
+  // jugar siguen la misma distribución de categorías que el club. Antes el horario salía al azar por jugador y a
+  // ciertas horas quedaban casi sin 5ta. El azar de arriba se consume igual: nombres y géneros no cambian.
+  const groups = new Map<string, VirtualPlayer[]>();
+  for (const p of players) groups.set(`${p.category}_${p.gender}`, [...(groups.get(`${p.category}_${p.gender}`) ?? []), p]);
+  for (const g of groups.values()) {
+    const cuota = PROFILE_SHARE.map(([prof, pct]) => ({ prof, exacto: (pct * g.length) / 100, n: Math.floor((pct * g.length) / 100) }));
+    let resto = g.length - cuota.reduce((a, c) => a + c.n, 0);
+    for (const c of [...cuota].sort((a, b) => b.exacto - b.n - (a.exacto - a.n))) if (resto-- > 0) c.n++;
+    const lista = cuota.flatMap((c) => Array<AvailabilityProfile>(c.n).fill(c.prof));
+    g.forEach((p, i) => { p.profile = lista[i]; p.weeklyAvailability = availabilityFor(lista[i]); });
+  }
+  // "No contesta nunca" (04/12/2026): exactamente el 10 % (DEMO_PLAN §4), repartido parejo entre categorías y géneros
+  // con el mismo método. Antes salía al azar por jugador (17 de 150) y 5ta masculino tenía 5 de 24: la 1ra tanda del
+  // turno de Martín llegaba con 3 o 4 que nunca contestan y el partido a veces no se completaba en la 1ra tanda.
+  // En cada grupo quedan mudos los de menor tirada de silencio (la misma tirada de antes: el azar no cambia).
+  const mudos = Math.round(count * SILENT_SHARE);
+  const cuotaMudos = [...groups.values()].map((g) => ({ g, exacto: g.length * SILENT_SHARE, n: Math.floor(g.length * SILENT_SHARE) }));
+  let restoMudos = mudos - cuotaMudos.reduce((a, c) => a + c.n, 0);
+  for (const c of [...cuotaMudos].sort((a, b) => b.exacto - b.n - (a.exacto - a.n) || b.g.length - a.g.length)) if (restoMudos-- > 0) c.n++;
+  const tirada = new Map(players.map((p, i) => [p.uid, silencioRoll[i]]));
+  for (const { g, n } of cuotaMudos) {
+    const orden = [...g].sort((a, b) => tirada.get(a.uid)! - tirada.get(b.uid)!);
+    orden.forEach((p, i) => { p.silent = i < n; });
   }
   return players;
 }
