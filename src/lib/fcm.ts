@@ -202,12 +202,14 @@ export async function showServiceWorkerNotification(params: {
   clubId?: string;
   tab?: string;
   tag?: string;
+  searchId?: string;
 }): Promise<void> {
   if (typeof window === 'undefined' || !('Notification' in window)) return;
   if (Notification.permission !== 'granted') return;
 
-  const { title, body, eventType = '', clubId = '', tab = 'notifications', tag } = params;
-  const targetUrl = `/?tab=${encodeURIComponent(tab)}${clubId ? `&clubId=${encodeURIComponent(clubId)}` : ''}`;
+  const { title, body, eventType = '', clubId = '', tag, searchId } = params;
+  const tab = params.tab || (searchId ? 'matchmaking' : 'notifications');
+  const targetUrl = `/?tab=${encodeURIComponent(tab)}${clubId ? `&clubId=${encodeURIComponent(clubId)}` : ''}${searchId ? `&invite=${encodeURIComponent(searchId)}` : ''}`;
 
   try {
     const reg = await registerFcmServiceWorker();
@@ -217,7 +219,7 @@ export async function showServiceWorkerNotification(params: {
         icon: '/pwa-192x192.png',
         badge: '/pwa-192x192.png',
         tag: tag || `${eventType}_${clubId}`,
-        data: { url: targetUrl, clubId, eventType, tab },
+        data: { url: targetUrl, clubId, eventType, tab, searchId: searchId || '' },
       });
       return;
     }

@@ -83,6 +83,8 @@ interface MatchmakingViewProps {
   invitePreset?: MatchInvitePreset | null;
   fillSearches?: FillSearch[];
   fillInvites?: FillInvite[];
+  /** Invitación pedida por el push que se tocó (FaltaUno.tsx, FillInvitesSection). */
+  focusInvite?: { searchId: string; nonce: number } | null;
   userProfile: UserProfile;
   onProfileUpdated: (next: UserProfile) => void;
   onToast: (msg: string) => void;
@@ -101,6 +103,7 @@ export const MatchmakingView: React.FC<MatchmakingViewProps> = ({
   invitePreset,
   fillSearches = [],
   fillInvites = [],
+  focusInvite = null,
   userProfile,
   onProfileUpdated,
   onToast,
@@ -401,7 +404,7 @@ export const MatchmakingView: React.FC<MatchmakingViewProps> = ({
 
   return (
     <div className="space-y-8">
-      <FillInvitesSection club={club} invites={fillInvites} searches={fillSearches} matches={proposedMatches} onToast={onToast} />
+      <FillInvitesSection club={club} invites={fillInvites} searches={fillSearches} matches={proposedMatches} onToast={onToast} focus={focusInvite} />
       <PhotoHeader
         image="/img/armar-partido.webp"
         marcaFoto="armar"

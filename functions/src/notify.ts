@@ -1,5 +1,6 @@
 import { logger } from 'firebase-functions';
 import type { NotificationEventType } from '../../src/types/padel';
+import { pushLink } from '../../src/lib/invitacionPush';
 import { getAuth } from 'firebase-admin/auth';
 import { db, isFakePlayer, makeId, messaging, now } from './admin';
 import { sendMail } from './mail';
@@ -55,6 +56,11 @@ export interface NotifyParams {
   title: string;
   body: string;
   tab?: string;
+  /**
+   * Búsqueda de "Falta uno" a la que se refiere el aviso (fill_invite). Viaja en el push (`data.searchId`) y en el
+   * link (`&invite=<searchId>`) para que, al tocar la notificación, la app muestre esa invitación (04/12/2026).
+   */
+  searchId?: string;
   /** Botones para el WhatsApp (ej. Me sumo / No puedo). Sin botones va como texto. */
   wa?: WaBoton[];
 }
@@ -79,12 +85,13 @@ export async function notify(p: NotifyParams): Promise<void> {
       title,
       body,
       pushSent: channels.push,
+      ...(p.searchId ? { searchId: p.searchId } : {}),
       emailSent: false,
       read: false,
       createdAt: now(),
     });
     if (channels.push && !isFakePlayer(p.recipientUid)) {
-      await sendPush(p.recipientUid, { title, body, eventType: p.eventType, clubId: p.clubId, tab, tag: id });
+      await sendPush(p.recipientUid, { title, body, eventType: p.eventType, clubId: p.clubId, tab, tag: id, searchId: p.searchId });
     }
     if (channels.email && !isFakePlayer(p.recipientUid)) {
       const sent = await sendNoticeMail(p.recipientUid, p.clubId, { title, body, tab, eventType: p.eventType });
@@ -102,7 +109,7 @@ export async function notify(p: NotifyParams): Promise<void> {
 
 async function sendPush(
   uid: string,
-  m: { title: string; body: string; eventType: string; clubId: string; tab: string; tag: string }
+  m: { title: string; body: string; eventType: string; clubId: string; tab: string; tag: string; searchId?: string }
 ) {
   const snap = await db.collection(`users/${uid}/fcmTokens`).where('enabled', '==', true).get();
   const tokens = snap.docs
@@ -110,10 +117,10 @@ async function sendPush(
     .filter((t): t is { ref: FirebaseFirestore.DocumentReference; token: string } => typeof t.token === 'string' && t.token.length >= 10);
   if (tokens.length === 0) return;
 
-  const link = `/?tab=${encodeURIComponent(m.tab)}&clubId=${encodeURIComponent(m.clubId)}`;
+  const link = pushLink(m.tab, m.clubId, m.searchId);
   const res = await messaging().sendEachForMulticast({
     tokens: tokens.map((t) => t.token),
-    data: { title: m.title, body: m.body, eventType: m.eventType, clubId: m.clubId, tab: m.tab, url: link },
+    data: { title: m.title, body: m.body, eventType: m.eventType, clubId: m.clubId, tab: m.tab, url: link, tag: m.tag, ...(m.searchId ? { searchId: m.searchId } : {}) },
     webpush: {
       notification: { title: m.title, body: m.body, icon: '/pwa-192x192.png', badge: '/pwa-192x192.png', tag: m.tag },
       fcmOptions: { link },

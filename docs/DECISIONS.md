@@ -161,6 +161,13 @@ sigue esperando orden de Ber.
 el dueño lo suelta), la defensa de entorno está dentro de `reiniciarMuestra` (cubre reloj, arnés y seed) y la puesta en
 hora sin forzar queda abierta a cualquier cuenta con sesión porque no elige clubes ni rutas (API_CONTRACTS §2.5b).
 
+### T-D19 · 04/12/2026 · Un aviso = una notificación, y tocarla abre la invitación exacta
+Prueba de Ber en el iPhone real (demo publicada 04/12): llegaban dos notificaciones por aviso y el toque abría Rambla
+sin la invitación. Evidencia en la base publicada: 1 dispositivo registrado, cada aviso escrito una vez y enviado una
+vez; la segunda notificación la generaba la app abierta al ver el aviso nuevo en la bandeja. Decisión: con push
+registrado en ese dispositivo la app solo muestra el cartel interno; el push lleva la búsqueda y el service worker le
+pasa el destino a la app abierta (API_CONTRACTS §2.5c). No se apagaron los avisos.
+
 ## Decisiones anteriores que siguen vigentes (resumen; detalle en CLAUDE.md y project files)
 - Categoría 1ra a 7ma, sin decimales en la UI; "cancha", nunca "pista"; sin afiliaciones FIP/AAP.
 - Reserva gratis y se paga en el club; Mercado Pago opcional por club (hoy simulado).

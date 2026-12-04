@@ -489,6 +489,8 @@ export interface NotificationItem {
   title: string;
   body: string;
   pushSent: boolean;
+  /** Búsqueda de "Falta uno" del aviso (fill_invite), para abrir esa invitación (04/12/2026). */
+  searchId?: string;
   emailSent: boolean;
   read: boolean;
   createdAt?: unknown;

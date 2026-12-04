@@ -514,6 +514,7 @@ export async function runWave(clubId: string, searchId: string, nowDate = new Da
         eventType: 'fill_invite',
         title: `Te invitan a jugar en ${name} · ${when(s.date, s.startMinute)}`,
         body: `Partido de ${catLabel}, ${s.courtName}. Falta ${seatsLeft === 1 ? 'uno' : seatsLeft}. Tu parte: $${inv.pricePerPlayer}${extra}. Pagás en el club.`,
+        searchId,
       });
       continue;
     }
@@ -528,6 +529,7 @@ export async function runWave(clubId: string, searchId: string, nowDate = new Da
         ? `Partido de ${catLabel} en ${name}, ${s.courtName}. Faltan ${seatsLeft}. ¿Te sumás? Tu parte: $${s.pricePerPlayer}${s.discountPct ? ` (${s.discountPct} % menos)` : ''}.`
         : `Partido de ${catLabel} en ${name}, ${s.courtName}. ¿Te sumás? Tu parte: $${s.pricePerPlayer}.`,
       wa: botonesInvitacion(searchId),
+      searchId,
     });
   }
   return wave.length;

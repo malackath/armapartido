@@ -34,7 +34,8 @@ self.addEventListener('push', (event) => {
     'Tenés una nueva actualización de partido o invitación.';
   const icon = notificationData.icon || '/pwa-192x192.png';
   const badge = notificationData.badge || '/pwa-192x192.png';
-  const tag = data.tag || data.eventType || 'armapartido-push';
+  // Etiqueta = id del aviso (viene en data.tag y en notification.tag): un mismo aviso nunca se ve dos veces.
+  const tag = data.tag || notificationData.tag || data.eventType || 'armapartido-push';
 
   event.waitUntil(
     self.registration.showNotification(title, {
@@ -43,8 +44,9 @@ self.addEventListener('push', (event) => {
       badge,
       tag,
       data: {
-        url: data.url || (data.tab ? `/?tab=${encodeURIComponent(data.tab)}${data.clubId ? `&clubId=${encodeURIComponent(data.clubId)}` : ''}` : '/'),
+        url: data.url || (data.tab ? `/?tab=${encodeURIComponent(data.tab)}${data.clubId ? `&clubId=${encodeURIComponent(data.clubId)}` : ''}${data.searchId ? `&invite=${encodeURIComponent(data.searchId)}` : ''}` : '/'),
         clubId: data.clubId || '',
+        searchId: data.searchId || '',
         eventType: data.eventType || '',
         tab: data.tab || 'notifications',
       },
@@ -56,19 +58,21 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) || '/';
 
+  // La app abierta (aunque esté en segundo plano) la controla el service worker de la PWA, no este: client.navigate()
+  // falla con un cliente que no controla este service worker, y antes el toque solo traía la app al frente en la
+  // pantalla en que estaba (04/12/2026, iPhone de Ber). Ahora se le pasa el destino por mensaje y la app lo abre
+  // (App.tsx, 'armapartido:abrir'). Si la app no está abierta, se abre directo en el destino.
+  const absolute = new URL(targetUrl, self.location.origin).href;
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
-      for (const client of clientList) {
-        if ('focus' in client) {
-          client.focus();
-          if ('navigate' in client && typeof client.navigate === 'function') {
-            return client.navigate(targetUrl).catch(() => client);
-          }
-          return client;
-        }
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clientList) => {
+      const client = clientList.find((c) => new URL(c.url).origin === self.location.origin);
+      if (client) {
+        client.postMessage({ type: 'armapartido:abrir', url: absolute });
+        if ('focus' in client) await client.focus().catch(() => undefined);
+        return client;
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow(targetUrl);
+        return self.clients.openWindow(absolute);
       }
       return undefined;
     })
