@@ -13,6 +13,39 @@ La entrada más nueva va arriba. Formato:
 
 ---
 
+## 2026-12-05 09:15 (UY) · Claude Code · rama `claude/agente-reloj-verificacion` · PR abierto (sin publicar)
+**Pedido de Ber (04/12 19:09 UY):** verificar que el agente de canchas vacías funciona desde el reloj del servidor con
+la app del club cerrada, y guía de alta de club real.
+**Código (contrastado):** `armadoReloj` (Cloud Scheduler, cada 1 min, Montevideo) → `runClock`. El agente (`runAgent`)
+corre en los minutos múltiplos de 5; tandas (`runWave`) y cierres cada minuto. Anticipación mínima max(`minLeadMinutes`,
+135); tanda hasta 12; separación 60/20/10 min; cierre 2 h antes; silencio 23–8; nunca dos veces la misma hora.
+Distinto de "Llenar turnos libres" (9:00 y 14:00, `autoFill`) y del armado que pide un jugador. Detalle y valores
+recomendados: `docs/AGENTE_ALTA_CLUB.md`.
+**Emuladores, hora inyectada, solo `runClock` (sin Centro de control, latidos ni llamadas manuales):**
+`scripts/verify-reloj-agente.mjs` **12/12** (apagado, fuera de franja, pocos candidatos, frecuencia, apertura con 1ra
+tanda, sin duplicar horario, 2da tanda, 4 "Me sumo" → 1 sola reserva confirmada, 5to tarde, silencio nocturno, cierre).
+Evidencia: project files `informes/agente-reloj-2026-12-04/`.
+**Real en `armapartido-demo` (Rambla, config del escenario sin cambios: 8–21 h, horizonte 1 día, máx. 4, mín. 6):**
+- Scheduler habilitado; `armadoReloj` 200 en cada minuto, sin errores.
+- 05/12 00:00–00:05 UY: el reloj abrió solo 7 búsquedas de ese día (decisiones `trigger: clock`). 0 avisos de noche.
+- 8:00 UY: 1ra tanda de todas; siguientes cada 10–20 min hasta agotar candidatos. Martín recibió 2 avisos con push
+  enviado (8:00 Cancha 2 11:00; 8:20 Cancha 1 12:30). Recepción en el iPhone: **pendiente de confirmar por Ber**.
+- 0 llamadas a `demoLatido`, `agenteRevisar`, `demoEjecutar`, `turnosLibresRevisar` desde las 6:07 UY (Safari del
+  Centro de control mandó latidos hasta esa hora).
+- Aceptación: los virtuales estaban en "nadie contesta" (config que dejó la prueba push del 04/12). Restaurada a
+  `DEFAULT_VIRTUAL` 8:58 UY (el valor anterior no estaba guardado). En el minuto siguiente el reloj procesó las
+  respuestas virtuales (simulación, `DEMO_ENV=1`): 11:00 C2 y 12:30 C1 llenas, 1 reserva confirmada cada una, sin
+  duplicados. Las aceptaciones son virtuales; todo lo demás lo hizo el reloj.
+**Hallazgos:** (1) el agente abre de noche turnos cuyo cierre cae antes de las 8 (el de 8:00 venció sin avisos);
+(2) con horizonte 1 día todo se abre a las 00:00 y sale junto a las 8:00; (3) a los invitados que no entraron no les
+llega aviso de "se completó" (lo ven al tocar: ventana de estado); (4) el Centro de control dice "cada minuto" y el
+agente revisa cada 5; (5) no hay alerta si el reloj deja de correr. Ninguno cambiado (motor de Codex).
+**Conclusión:** automatización **confirmada en el servidor** (detección, tandas y cierre sin pantallas); falta solo la
+confirmación de Ber de que los push llegaron al iPhone.
+**Restaurado:** `demo/config.virtual` = DEFAULT_VIRTUAL. `agent` de Rambla no se tocó. Nada publicado.
+
+---
+
 ## 2026-12-04 11:30 (UY) · Claude Code · rama `claude/push-segundo-plano` · PR abierto (sin publicar)
 **Publicado antes (orden de Ber en el hilo, 04/12 10:59):** #17 fusionado en `demo/integracion` (`d9d20aa`), funciones
 (52 actualizadas) y app (Pages `78aed5e7`) en `armapartido-demo`; VAPID, reglas, índices, DNS, WhatsApp y Resend sin
