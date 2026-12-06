@@ -7,7 +7,7 @@ title: "Armá Partido · Condiciones del servicio para clubes (BORRADOR v1)"
 
 # Condiciones del servicio Armá Partido para clubes
 
-Entre [NOMBRE O RAZÓN SOCIAL DE ARMÁ PARTIDO], [RUT], [DOMICILIO] ("Armá Partido") y [RAZÓN SOCIAL DEL CLUB], [RUT], [DOMICILIO], representado por [NOMBRE Y CÉDULA] ("el Club").
+Entre Bernardo Arnelli (nombre comercial: Malackath Labs), [RUT], [DOMICILIO] ("Armá Partido") y [RAZÓN SOCIAL DEL CLUB], [RUT], [DOMICILIO], representado por [NOMBRE Y CÉDULA] ("el Club").
 
 ## 1. Qué se contrata
 

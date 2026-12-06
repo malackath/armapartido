@@ -12,7 +12,7 @@ title: "Armá Partido · Términos y condiciones de uso (BORRADOR v1)"
 
 ## 1. Quiénes somos
 
-Armá Partido es una aplicación web para reservar canchas, armar partidos y anotarse en torneos en los clubes que la usan. La presta [NOMBRE O RAZÓN SOCIAL], [RUT], con domicilio en [DOMICILIO], Montevideo, Uruguay ("Armá Partido", "nosotros"). Contacto: contacto@armapartido.com.
+Armá Partido es una aplicación web para reservar canchas, armar partidos y anotarse en torneos en los clubes que la usan. La presta Bernardo Arnelli (nombre comercial: Malackath Labs), [RUT], con domicilio en [DOMICILIO], Montevideo, Uruguay ("Armá Partido", "nosotros"). Contacto: contacto@armapartido.com.
 
 Cada club que usa Armá Partido ("el Club") es un comercio independiente. El Club fija sus canchas, horarios, precios, reglas de cancelación y cobro, y es quien presta el servicio de cancha. Armá Partido brinda la herramienta.
 
@@ -81,7 +81,7 @@ Hacemos lo posible para que la app funcione siempre, pero puede haber cortes por
 
 ## 12. Propiedad intelectual
 
-La marca Armá Partido, el logo, el diseño y el software son de [TITULAR]. La marca, el logo y las fotos de cada Club son del Club. No podés usarlos fuera de la app sin permiso. Tus datos y fotos siguen siendo tuyos: nos das permiso para mostrarlos dentro de la app solo para que funcione (por ejemplo, tu foto y nombre en un partido).
+La marca Armá Partido, el logo, el diseño y el software son de Bernardo Arnelli (Malackath Labs). La marca, el logo y las fotos de cada Club son del Club. No podés usarlos fuera de la app sin permiso. Tus datos y fotos siguen siendo tuyos: nos das permiso para mostrarlos dentro de la app solo para que funcione (por ejemplo, tu foto y nombre en un partido).
 
 ## 13. Privacidad
 

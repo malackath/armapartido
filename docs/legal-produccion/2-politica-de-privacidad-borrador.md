@@ -15,7 +15,7 @@ title: "Armá Partido · Política de privacidad (BORRADOR v1)"
 Cada Club tiene su propia app, con sus datos guardados aparte de los de otros clubes.
 
 - **El Club** ([RAZÓN SOCIAL DEL CLUB], [RUT], [DOMICILIO]) es el **responsable** de tus datos en su app: tu cuenta, tu perfil, tu categoría, tus reservas, pagos, consumos de cantina, cuponeras, saldo, ficha de cliente y datos para factura.
-- **Armá Partido** ([NOMBRE O RAZÓN SOCIAL], [RUT], [DOMICILIO], Montevideo) brinda la app y actúa como **encargado de tratamiento**: trata tus datos solo para que la app del Club funcione, siguiendo las instrucciones del Club y un contrato con él.
+- **Armá Partido** (Bernardo Arnelli (nombre comercial: Malackath Labs), [RUT], [DOMICILIO], Montevideo) brinda la app y actúa como **encargado de tratamiento**: trata tus datos solo para que la app del Club funcione, siguiendo las instrucciones del Club y un contrato con él.
 
 *Nota: confirmar este reparto de roles (ver preguntas al abogado, 1 y 2). Cada Club tendría su propia versión de esta política con sus datos.*
 

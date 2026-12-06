@@ -28,6 +28,6 @@ Armá Partido es una app web (no está en las tiendas de apps) para clubes de p�
 
 ## Preguntas para el contador
 
-1. ¿Con qué forma tengo que facturar la cuota a los clubes (unipersonal, literal E, SAS u otra)? ¿Qué cuesta por mes?
+1. Figuro como Bernardo Arnelli con el nombre comercial "Malackath Labs" (hoy no está inscripta). ¿Con qué forma facturo la cuota a los clubes (unipersonal, literal E, SAS u otra)? ¿Conviene una SAS para no responder con mi patrimonio personal? ¿Qué cuesta por mes?
 2. Los precios se publicaron **con IVA incluido** (US$ 39 / US$ 59). ¿Cómo queda el número neto, y puedo facturar en dólares?
 3. Los servicios que pago afuera (Google, Cloudflare, Resend): ¿cómo se registran?
