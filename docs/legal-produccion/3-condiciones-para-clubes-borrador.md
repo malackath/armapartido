@@ -35,7 +35,7 @@ Mes a mes, sin plazo mínimo [o: mínimo de X meses]. Cualquiera de las partes p
 
 ## 4. Qué hace cada uno
 
-**Armá Partido:** da de alta el Club, prepara su app y su dirección, acompaña la primera prueba, mantiene la app funcionando, hace respaldos diarios, corrige fallas y atiende consultas por contacto@armapartido.com en días hábiles.
+**Armá Partido:** da de alta el Club, prepara su app y su dirección, acompaña la primera prueba, mantiene la app funcionando, hace respaldos diarios, corrige fallas y atiende consultas por contacto@armapartido.com en días hábiles. El Club tiene su propio entorno técnico, separado del de otros clubes.
 
 **El Club:** carga y mantiene al día sus canchas, horarios, precios y reservas que entran por fuera de la app; da roles solo a su personal; cuida las claves; informa a sus jugadores sus reglas (cancelación, seña); cobra sus turnos; y usa los datos de los jugadores solo para la gestión del Club.
 
@@ -45,7 +45,7 @@ Armá Partido apunta a que la app funcione todo el tiempo, sin garantizar un por
 
 ## 6. Datos personales (acuerdo de encargado)
 
-1. **Roles.** El Club es responsable de los datos de sus clientes y de su gestión (reservas, pagos, consumos, cuponeras, fichas, datos de factura). Armá Partido actúa como encargado de esos datos. Armá Partido es responsable de la cuenta del jugador que se usa en varios clubes (registro, perfil, categoría).
+1. **Roles.** El Club es responsable de todos los datos de su app: cuentas y perfiles de jugadores, reservas, pagos, consumos, cuponeras, fichas y datos de factura. Armá Partido actúa como encargado. Los datos del Club se guardan en un entorno propio, separado de los otros clubes.
 2. **Instrucciones.** Armá Partido trata los datos del Club solo para prestar este servicio. No los vende ni los usa para otros fines, ni los muestra a otros clubes.
 3. **Confidencialidad.** Las personas que acceden a los datos tienen deber de reserva.
 4. **Seguridad.** Acceso por cuenta y rol, reglas en la base de datos, conexiones cifradas, respaldos.

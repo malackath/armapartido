@@ -3,6 +3,7 @@ title: "Armá Partido · Términos y condiciones de uso (BORRADOR v1)"
 ---
 
 > **BORRADOR para revisar con abogado. No publicar.** Versión 1 · 06/12/2026.
+> v2: ajustado a las decisiones de Ber del 06/12 (18 años o más; un entorno separado por club).
 > Lo que está entre corchetes [ASÍ] falta completar. Los comentarios en *cursiva con "Nota"* son para el abogado y se borran antes de publicar.
 
 # Términos y condiciones de uso de Armá Partido
@@ -23,13 +24,13 @@ Cada Club puede tener reglas propias (por ejemplo, de cancelación, seña o vest
 
 ## 3. Quién puede usar la app
 
-- Tenés que tener [18] años o más. *Nota: definir si se admiten menores (por ejemplo desde 13 o 16 años con autorización de madre, padre o tutor). Ver preguntas al abogado.*
+- Tenés que tener 18 años o más.
 - Los datos que cargás tienen que ser verdaderos y tuyos. La cuenta es personal: no la prestes ni la compartas.
 - Sos responsable de cuidar tu clave. Si creés que alguien entró a tu cuenta, escribinos.
 
 ## 4. Tu cuenta y tu categoría
 
-- Con una sola cuenta podés usar todos los clubes que trabajan con Armá Partido.
+- Cada Club tiene su propia app y tu cuenta es de esa app. Si jugás en otro Club que usa Armá Partido, creás otra cuenta en la app de ese Club.
 - Tu categoría (de 1ra a 7ma) la declarás vos al registrarte. Cada Club puede validarla o ajustarla para sus partidos y torneos, y la app puede sugerir un cambio según tus resultados. La categoría es una referencia para armar partidos parejos: no es una calificación oficial ni de ninguna federación.
 - Podés cerrar tu cuenta cuando quieras desde [Perfil → Ajustes → Cerrar mi cuenta] o escribiendo a contacto@armapartido.com. *Nota: hoy la app no tiene botón para cerrar la cuenta; se agrega antes de producción.*
 
@@ -43,7 +44,7 @@ Cada Club puede tener reglas propias (por ejemplo, de cancelación, seña o vest
 
 ## 6. Partidos armados, "Falta uno" e invitaciones
 
-- Si cargás tu disponibilidad y tu categoría, la app puede invitarte a partidos con otros jugadores de nivel parecido, en tu Club o, si lo permitís, en otros clubes.
+- Si cargás tu disponibilidad y tu categoría, la app puede invitarte a partidos en ese Club con otros jugadores de nivel parecido.
 - Las invitaciones llegan por aviso en el celular, en la app y, si lo activás, por mail. Podés elegir cuántas recibir por semana o no recibir ninguna.
 - Cuando tocás "Me sumo", quedás anotado en ese partido con las mismas reglas que una reserva del Club (precio por persona, cancelación, etc.). Los lugares se asignan por orden de confirmación.
 - Podés marcar en privado con quién preferís no jugar. Esa lista solo la usás vos y el sistema para no juntarlos: nadie más la ve.

@@ -2,12 +2,15 @@
 title: "Armá Partido · Plan del entorno de producción para clubes reales (v1)"
 ---
 
+> v2 (06/12/2026): ajustado a la decisión de Ber de un entorno por club.
 > Plan, no ejecución: **no se creó nada, no se gastó nada y no se publicó nada.** 06/12/2026.
 > Se apoya en: `docs/DOMINIOS.md` (rama demo/integracion), `docs/AGENTE_ALTA_CLUB.md` (PR #19) y el *Manual de puesta en marcha v1* (Manual-alta-clubes/puesta-en-marcha-v1).
 
 ## 1. La idea en una frase
 
-Un **entorno de producción** nuevo, totalmente separado de la demo, donde viven **todos los clubes reales**, cada uno con su espacio y su dirección propia (`<club>.armapartido.com`). La demo (`armapartido-demo`) sigue como está, para mostrar y probar.
+**Cada club real tiene su propio entorno de producción** (su Firebase, su publicación y su dirección `<club>.armapartido.com`), separado de los otros clubes y de la demo. La demo (`armapartido-demo`) sigue como está, para mostrar y probar.
+
+**Decidido por Ber el 06/12/2026: opción B, uno separado por cada club.**
 
 ### ¿Uno para todos o uno por club?
 
@@ -20,15 +23,20 @@ Un **entorno de producción** nuevo, totalmente separado de la demo, donde viven
 | Costo | El mismo proyecto, casi fijo | Crece con cada club |
 | Sitio central futuro (buscar en varios clubes) | Sale natural | Muy difícil |
 
-La opción B solo tendría sentido si un club grande exige por contrato que sus datos estén aparte.
+**Qué implica la opción B elegida**
+- El jugador crea **una cuenta por cada club** donde juega, y su categoría puede quedar distinta en cada club.
+- Dejan de funcionar entre clubes: "Mis jugadores en otros clubes", invitados de otros clubes y aceptar invitaciones de otros clubes. Dentro de cada club todo sigue igual.
+- El sitio central futuro (buscar horario en varios clubes) va a necesitar un trabajo aparte para juntar los clubes.
+- Cada mejora se publica club por club (se automatiza con un script, pero tarda más y hay que verificar cada uno).
+- A favor: los datos de cada club quedan totalmente aislados, un problema en un club no toca a los otros, y si un club se va, se le entrega y se borra su proyecto entero.
 
 ## 2. Qué queda separado de la demo
 
 | | Demo (hoy) | Producción (nueva) |
 |---|---|---|
-| Firebase | `armapartido-demo` | `armapartido-app` (nombre sugerido) |
-| Páginas (Cloudflare) | `armapartido-demo` | `armapartido-app` |
-| Direcciones | demo., rambla., club-demo., padelclub. | `app.` (jugador), `club.` (mostrador), `<club>.` por cada club |
+| Firebase | `armapartido-demo` | uno por club: `ap-<club>` (ej. `ap-rambla`) |
+| Páginas (Cloudflare) | `armapartido-demo` | uno por club: `ap-<club>` |
+| Direcciones | demo., rambla., club-demo., padelclub. | `<club>.armapartido.com` (jugador) y `<club>-club.armapartido.com` (mostrador) |
 | Cuentas | ficticias, clave compartida | reales, mail confirmado |
 | Funciones de demo (virtuales, escenarios, centro de control de demo) | encendidas | **nunca** |
 | Reglas de la base | cerradas de demo | `firestore.rules` cerradas, con pruebas |
@@ -49,22 +57,24 @@ Cosas que la app necesita antes de recibir datos de gente real. Las hace el equi
 5. **Página de error clara** si alguien sin rol abre la app del mostrador (hoy vuelve a Inicio sin mensaje).
 6. **Alerta si el reloj del agente se detiene** (hoy no existe; ver AGENTE_ALTA_CLUB §5.4).
 
-## 4. Puesta a punto de producción (una sola vez)
+## 4. Puesta a punto (una vez, y después repetida por cada club)
 
 Cada paso necesita la orden escrita de Ber en el hilo. Los marcados con 💲 son los que generan gasto (ver punto 7).
 
 | # | Paso | Quién |
 |---|---|---|
-| P-05 💲 | Crear el proyecto Firebase `armapartido-app`, pasarlo a Blaze y ponerle **alerta de presupuesto en US$10/mes** (avisa por mail, no corta). Elegir dónde se guarda la base: **no se puede cambiar después** (ver pregunta 4 al abogado). Recomendado técnico: São Paulo, igual que las funciones. | Ber crea el proyecto y pone la tarjeta; el resto, equipo |
+| P-00 | Script `nuevo-club-produccion` que repite P-05 a P-08b y R-01 para cada club, y script para publicar una mejora en todos los clubes de una vez con verificación de cada uno. | Equipo |
+| P-00b | Pedir a Google que suba el límite de proyectos con facturación de la cuenta de Ber (por defecto suele ser bajo, unos 5; el pedido es gratis). | Ber, con un clic que preparo |
+| P-05 💲 | **Por cada club:** crear el proyecto Firebase `ap-<club>`, pasarlo a Blaze y ponerle **alerta de presupuesto en US$10/mes** (avisa por mail, no corta). Elegir dónde se guarda la base: **no se puede cambiar después** (ver pregunta 4 al abogado). Recomendado técnico: São Paulo, igual que las funciones. | Ber crea el proyecto y pone la tarjeta; el resto, equipo |
 | P-05b | Activar Authentication (mail y clave), Firestore, Storage, Cloud Messaging; generar su clave de avisos. | Equipo |
 | P-05c | Secretos en Secret Manager: clave de Resend (de la cuenta de Armá Partido). Sin `MAIL_SOLO_A`. | Equipo |
 | P-05d | Publicar reglas cerradas, índices y funciones **sin** modo demo. Pasar las pruebas de reglas y de servidor antes. | Equipo |
 | P-06 | Restringir la clave web de Firebase a `*.armapartido.com` (gratis). También en la demo. | Equipo |
-| P-07 | Crear Pages `armapartido-app` con `app.armapartido.com` y `club.armapartido.com`. | Equipo |
+| P-07 | Por cada club: crear Pages `ap-<club>` con `<club>.armapartido.com` y `<club>-club.armapartido.com`. | Equipo |
 | P-08 | Dominios autorizados en Firebase + entrada con dirección propia (T-37). | Equipo |
 | P-08b | Darle a Ber el rol de Plataforma en producción, solo con su mail confirmado. | Equipo |
 | R-01 | Respaldos automáticos (punto 5) y probar una restauración en un proyecto de prueba. | Equipo |
-| R-02 | Ensayo general: dar de alta un **club de prueba** en producción, hacer la prueba acompañada del manual (paso 7) y borrarlo. | Equipo + Ber |
+| R-02 | Ensayo general: crear el entorno de un **club de prueba** con el script, hacer la prueba acompañada del manual (paso 7) y borrarlo. | Equipo + Ber |
 
 ## 5. Respaldo
 
@@ -83,8 +93,8 @@ Basado en el Manual de puesta en marcha v1 (para el dueño) y AGENTE_ALTA_CLUB (
 |---|---|---|---|
 | 1 | Firma de las condiciones para clubes y elección de plan. Primera factura. | Ber + club | `3-condiciones-para-clubes` |
 | 2 | El club pasa sus datos: nombre, dirección, canchas, horario, logo, color, mails del dueño y del personal. | Dueño | Manual, paso 2 |
-| 3 | Plataforma → Dar de alta club en **producción**: club, canchas, horario, precios iniciales, plan. | Equipo | Manual, paso 1 |
-| 4 | Dirección `<club>.armapartido.com`: agregarla a Pages `armapartido-app` y a dominios autorizados (P-10). Manifiesto e ícono del club. | Equipo | DOMINIOS §9 |
+| 3 | Crear el entorno propio del club con el script (Firebase, publicación, respaldos, reglas) y darlo de alta adentro: club, canchas, horario, precios iniciales, plan. ≈ medio día. | Equipo (Ber pone la tarjeta en el proyecto nuevo) | Manual, paso 1 |
+| 4 | Direcciones `<club>` y `<club>-club`: en Pages `ap-<club>` y en dominios autorizados. Manifiesto e ícono del club. | Equipo | DOMINIOS §9 |
 | 5 | El dueño crea su cuenta en la dirección del club; el equipo le da el rol Administrador. | Dueño + equipo | Manual, paso 3 |
 | 6 | El dueño da roles a encargados y cantina. | Dueño | Manual, paso 3 |
 | 7 | Instalar "AP Club" en la computadora del mostrador (Chrome o Edge). | Dueño | Manual, paso 4 |
@@ -98,11 +108,11 @@ Basado en el Manual de puesta en marcha v1 (para el dueño) y AGENTE_ALTA_CLUB (
 
 | Qué | Cuánto | Cuándo | ¿Obligatorio? |
 |---|---|---|---|
-| Firebase de producción (Blaze) | **≈ US$0 a 5 por mes** con 1 a 3 clubes (la mayor parte entra en la capa gratis; el reloj del agente corre cada minuto y lee la base). Alerta de presupuesto en US$10. | Al crear producción | Sí |
-| Reloj del agente (Cloud Scheduler) | US$0: Google da 3 relojes gratis por cuenta de facturación; demo + producción usan 2. Con la opción B (uno por club) cada club extra suma US$0,10 por mes. | Igual | Sí |
+| Firebase de producción (Blaze) | **≈ US$0 a 5 por mes por club** (cada proyecto tiene su propia capa gratis; el reloj del agente corre cada minuto y lee la base). Alerta de presupuesto en US$10 por club. | Al crear cada club | Sí |
+| Reloj del agente (Cloud Scheduler) | Google da 3 relojes gratis por cuenta de facturación; la demo usa 1. Los 2 primeros clubes gratis; desde el 3ro, **US$0,10 por mes por club**. | Igual | Sí |
 | Respaldos | Centavos por mes | Igual | Sí (recomendado) |
-| Cloudflare Pages y direcciones | US$0 (hasta ~95 clubes con dirección propia) | — | — |
-| Mails (Resend) | US$0 hasta **100 mails por día** y 3.000 por mes. Con un club real activo se puede pasar de 100 por día: el plan Pro cuesta **US$20 por mes** (50.000 mails). | Cuando se acerque al tope | No al principio |
+| Cloudflare Pages y direcciones | US$0 (un proyecto por club; alcanza para muchos clubes) | — | — |
+| Mails (Resend) | Una sola cuenta para todos los clubes. US$0 hasta **100 mails por día** y 3.000 por mes **sumando todos los clubes**. Con uno o dos clubes activos se pasa: el plan Pro cuesta **US$20 por mes** (50.000 mails). | Probablemente desde el 2do club | Sí, pronto |
 | Abogado | A cotizar (pregunta 14). | Antes del primer club | Sí |
 | Contador / forma para facturar | A cotizar. | Antes de la primera factura | Sí |
 | Inscripción ante la URCDP | A confirmar con el abogado (el trámite en sí se hace en línea). | Antes del primer club | Según abogado |
@@ -123,5 +133,6 @@ Basado en el Manual de puesta en marcha v1 (para el dueño) y AGENTE_ALTA_CLUB (
 
 1. Abogado y contador con los borradores (Ber).
 2. En paralelo, el equipo hace los puntos 3.1 a 3.6 en una rama (sin publicar).
-3. Con la respuesta del abogado sobre dónde guardar los datos: crear producción (P-05 a P-08b), respaldos y ensayo con club de prueba.
-4. Primer club real: alta paso a paso (punto 6).
+3. El equipo arma los scripts P-00 (crear un club entero y publicar en todos).
+4. **Decidido por Ber (06/12): no se crea ningún proyecto de producción hasta que conteste el abogado.** Con su respuesta sobre dónde guardar los datos: ensayo completo con un club de prueba (R-02).
+5. Primer club real: alta paso a paso (punto 6).

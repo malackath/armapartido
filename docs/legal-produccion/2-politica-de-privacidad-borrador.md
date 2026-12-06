@@ -3,6 +3,7 @@ title: "Armá Partido · Política de privacidad (BORRADOR v1)"
 ---
 
 > **BORRADOR para revisar con abogado. No publicar.** Versión 1 · 06/12/2026. Basado en la Ley 18.331 de Protección de Datos Personales, su Decreto 414/009, la Ley 19.670 (arts. 37 a 40) y el Decreto 64/020.
+> v2: ajustado a las decisiones de Ber del 06/12 (18 años o más; un entorno separado por club, por eso el Club pasa a ser el responsable).
 > Lo que está entre corchetes [ASÍ] falta completar. Las *Notas* son para el abogado y se borran antes de publicar.
 
 # Política de privacidad de Armá Partido
@@ -11,14 +12,14 @@ title: "Armá Partido · Política de privacidad (BORRADOR v1)"
 
 ## 1. Quién trata tus datos
 
-En Armá Partido intervienen dos responsables, cada uno por lo suyo:
+Cada Club tiene su propia app, con sus datos guardados aparte de los de otros clubes.
 
-- **Armá Partido** ([NOMBRE O RAZÓN SOCIAL], [RUT], [DOMICILIO], Montevideo) es responsable de tu **cuenta de jugador**: tus datos de registro, tu perfil y tu categoría, que usás en todos los clubes.
-- **Cada Club** donde jugás es responsable de los datos de **su relación con vos**: tus reservas, pagos, consumos de cantina, cuponeras, saldo, ficha de cliente y datos para factura en ese Club. Para eso el Club usa Armá Partido como herramienta; en esa parte Armá Partido actúa como **encargado de tratamiento**, siguiendo las instrucciones del Club y un contrato con él.
+- **El Club** ([RAZÓN SOCIAL DEL CLUB], [RUT], [DOMICILIO]) es el **responsable** de tus datos en su app: tu cuenta, tu perfil, tu categoría, tus reservas, pagos, consumos de cantina, cuponeras, saldo, ficha de cliente y datos para factura.
+- **Armá Partido** ([NOMBRE O RAZÓN SOCIAL], [RUT], [DOMICILIO], Montevideo) brinda la app y actúa como **encargado de tratamiento**: trata tus datos solo para que la app del Club funcione, siguiendo las instrucciones del Club y un contrato con él.
 
-*Nota: confirmar este reparto de roles (ver preguntas al abogado, 1 y 2).*
+*Nota: confirmar este reparto de roles (ver preguntas al abogado, 1 y 2). Cada Club tendría su propia versión de esta política con sus datos.*
 
-Contacto para todo lo relacionado con tus datos: **contacto@armapartido.com**.
+Contacto para todo lo relacionado con tus datos: el Club, o **contacto@armapartido.com**, que lo hace llegar al Club.
 
 ## 2. Qué datos tratamos
 
@@ -27,8 +28,8 @@ Contacto para todo lo relacionado con tus datos: **contacto@armapartido.com**.
 - Categoría (1ra a 7ma), género, lado de la cancha y mano con que jugás, modalidad preferida.
 - Foto de perfil, si la subís.
 - Tu disponibilidad semanal (días y horarios en que podés jugar).
-- Clubes en los que jugás, amigos y pareja fija.
-- Tus preferencias de avisos (cuántas invitaciones por semana, si aceptás de otros clubes).
+- Amigos y pareja fija dentro del Club.
+- Tus preferencias de avisos (cuántas invitaciones por semana).
 - Tu lista privada de "prefiero no jugar con". Solo la ves vos.
 
 **Los que se generan cuando usás la app**
@@ -64,7 +65,7 @@ Solo te mandamos novedades o promociones del Club si lo aceptaste (casilla "quie
 ## 4. Quién ve tus datos
 
 - **Otros jugadores**: tu nombre, foto, categoría y, en un partido, el lado y la mano. Nada más.
-- **El Club donde jugás**: tus datos de perfil y tu actividad en ese Club. Un Club **no** ve tu actividad en otros clubes. Si te invitan como invitado a otro club, ese club solo ve tu nombre y categoría.
+- **El Club**: tus datos de perfil y tu actividad en su app. Otros clubes **no** ven nada: cada Club tiene sus datos aparte.
 - **Personal del Club** (encargados, cantina, dueño): lo que necesita según su rol.
 - **Proveedores que usamos para que la app funcione** (encargados de tratamiento), con contratos que los obligan a cuidar los datos:
   - Google (Firebase y Google Cloud): cuentas, base de datos, archivos, funciones y avisos al celular. Servidores en [Estados Unidos y Brasil].
@@ -108,7 +109,7 @@ Usamos conexiones cifradas (HTTPS), cuentas con clave, permisos por rol (cada pe
 
 ## 9. Menores
 
-La app es para personas de [18] años o más. *Nota: si se admiten menores, agregar el consentimiento de madre, padre o tutor.* Si nos enterás de que un menor creó una cuenta sin permiso, escribinos y la cerramos.
+La app es para personas de 18 años o más. Si nos enterás de que un menor creó una cuenta sin permiso, escribinos y la cerramos.
 
 ## 10. Avisos y mails
 
